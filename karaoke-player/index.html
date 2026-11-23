@@ -56,7 +56,9 @@
             <div class="mixer-channel"><p class="eyebrow">MASTER</p><label>Master Output <input id="masterOutput" type="range" min="0" max="1" step=".01" value="1"></label><button id="muteAllBtn" class="button ghost">Mute ทั้งหมด</button><small>เพลง YouTube ปรับได้จำกัดตามข้อกำหนดของ YouTube</small></div>
           </div>
         </section>
-        <section id="inlinePlayer" class="panel inline-player hidden">
+        <div class="workspace-grid">
+          <div class="main-column">
+            <section id="inlinePlayer" class="panel inline-player hidden">
           <div id="inlineStage" class="inline-stage"><span>เลือกเพลงเพื่อเริ่มเล่น</span></div>
           <div class="inline-now"><div><p class="eyebrow">NOW PLAYING</p><strong id="inlineTitle">ยังไม่มีเพลง</strong><small id="inlineMeta"></small></div><div class="inline-actions"><label class="mixer-control">เสียง <input id="volumeControl" type="range" min="0" max="1" step=".01" value="1"></label><label class="mixer-control">บาลานซ์ <input id="balanceControl" type="range" min="-1" max="1" step=".01" value="0"></label><button id="vocalReduceBtn" class="button ghost">ลดเสียงร้อง</button><button id="inlineStopBtn" class="button ghost">หยุด</button></div></div>
         </section>
@@ -76,8 +78,7 @@
           <div class="external-links"><label for="youtubeUrlInput">ลิงก์ YouTube</label><div class="external-link-row"><input id="youtubeUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=..."><button id="addYoutubeLink" class="button ghost" type="button">เพิ่มคิว</button></div><small>คำค้น YouTube ที่สำเร็จบันทึกบนเซิร์ฟเวอร์แบบไม่ผูกบัญชีเพื่อใช้ผลแคชร่วมกัน</small></div>
         </div>
 
-        <div class="content-grid">
-          <section class="panel results-panel">
+            <section class="panel results-panel">
             <div class="panel-heading">
               <div><p class="eyebrow">SEARCH RESULTS</p><h2 id="resultsTitle">เพลงที่อัปเดตล่าสุด</h2></div>
               <span id="resultHint" class="muted">เลือกโฟลเดอร์เพื่อเริ่ม</span>
@@ -88,9 +89,9 @@
               <span>เลือกโฟลเดอร์ eXtreme Karaoke VCD เพื่อสแกนเพลง</span>
             </div>
             <div class="list-pager"><button id="resultsPrev" class="button ghost" type="button">← ก่อนหน้า</button><span id="resultsPage">หน้า 1 / 1</span><button id="resultsNext" class="button ghost" type="button">ถัดไป →</button></div>
-          </section>
-
-          <section class="panel queue-panel">
+            </section>
+          </div>
+          <aside class="panel queue-panel">
             <div class="panel-heading">
               <div><p class="eyebrow">UP NEXT</p><h2>คิวเพลง</h2></div>
               <div class="queue-tools"><label class="auto-toggle"><input id="autoPlayToggle" type="checkbox" checked> เล่นต่ออัตโนมัติ</label><button id="clearQueueBtn" class="text-button">ล้างคิว</button></div>
@@ -106,7 +107,7 @@
               <div class="panel-heading"><div><p class="eyebrow">PLAY HISTORY</p><h2>ประวัติรายการเล่น</h2></div><button id="clearHistoryBtn" class="text-button">ล้างประวัติ</button></div>
               <div id="history" class="song-list empty-state compact"><span>ยังไม่มีประวัติการเล่น</span></div>
             </div>
-          </section>
+          </aside>
         </div>
         <section class="panel playlist-panel"><div class="panel-heading"><div><p class="eyebrow">PLAYLISTS</p><h2>เพลย์ลิสต์</h2></div><span id="playlistStatus" class="muted" role="status"></span></div><div class="playlist-controls"><label for="playlistSelect">รายการ</label><select id="playlistSelect"><option value="popular">เพลงที่เล่นบ่อย · ทุกคน</option></select><button id="playlistCreate" class="button ghost" type="button">สร้าง</button><button id="playlistRename" class="button ghost" type="button">เปลี่ยนชื่อ</button><button id="playlistDelete" class="button ghost" type="button">ลบรายการ</button></div><p class="muted">เพลย์ลิสต์ของคุณเป็นส่วนตัว · เพลงที่เล่นบ่อยเป็นรายการร่วม 20 อันดับ นับจากการกดเล่นเพลงเซิร์ฟเวอร์และ YouTube</p><div id="playlistSongs" class="song-list empty-state compact"><span>ยังไม่มีเพลงในรายการ</span></div><div class="list-pager"><button id="playlistPrev" class="button ghost" type="button">← ก่อนหน้า</button><span id="playlistPage">หน้า 1 / 1</span><button id="playlistNext" class="button ghost" type="button">ถัดไป →</button></div></section>
       </section>
