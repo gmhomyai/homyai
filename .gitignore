@@ -1,5 +1,6 @@
 ﻿youtube-config.json
 karaoke-data.json
+online-config.json
 *.apk
 *.aab
 runtime/

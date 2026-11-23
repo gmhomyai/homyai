@@ -7,7 +7,7 @@ const mime={'.mp3':'audio/mpeg','.wav':'audio/wav','.mid':'audio/midi','.midi':'
 const MAX_FILES=15000;
 const validExtension=name=>Object.hasOwn(mime,path.extname(name).toLowerCase());
 const within=(root,candidate)=>{const rel=path.relative(root,candidate);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel);};
-const reply=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
+const reply=(res,status,data)=>{if(res.headersSent||res.writableEnded||res.destroyed){try{res.end();}catch{}return;}res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
 export function createLibrary(root=path.join(os.homedir(),'Karaoke','Songs')){
  let cached=null,cachedAt=0,inFlight=null;
  async function rootPath(){return fs.promises.realpath(root);}
@@ -39,7 +39,7 @@ export function createLibrary(root=path.join(os.homedir(),'Karaoke','Songs')){
   try{const found=await resolve(pathname.slice('/api/library/stream/'.length));if(!found){reply(res,404,{error:'ไม่พบเพลง'});return true;}
    const {file,stat}=found,size=stat.size;let start=0,end=size-1,status=200;
    if(req.headers.range){const m=/^bytes=(\d*)-(\d*)$/.exec(req.headers.range);if(!m||(!m[1]&&!m[2])||size===0){res.writeHead(416,{'Content-Range':`bytes */${size}`});res.end();return true;}if(!m[1]){const suffix=Number(m[2]);if(!Number.isSafeInteger(suffix)||suffix<=0){res.writeHead(416,{'Content-Range':`bytes */${size}`});res.end();return true;}start=Math.max(0,size-suffix);}else{start=Number(m[1]);if(m[2])end=Number(m[2]);}if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||start>=size||start>end){res.writeHead(416,{'Content-Range':`bytes */${size}`});res.end();return true;}end=Math.min(end,size-1);status=206;}
-   const headers={'Content-Type':mime[path.extname(file).toLowerCase()],'Accept-Ranges':'bytes','Content-Length':size===0?0:end-start+1,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${size}`;res.writeHead(status,headers);if(req.method==='HEAD'||size===0){res.end();return true;}pipeline(fs.createReadStream(file,{start,end}),res,()=>{});return true;
+   const headers={'Content-Type':mime[path.extname(file).toLowerCase()],'Accept-Ranges':'bytes','Content-Length':size===0?0:end-start+1,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};if(status===206)headers['Content-Range']=`bytes ${start}-${end}/${size}`;if(res.headersSent||res.writableEnded||res.destroyed)return true;res.writeHead(status,headers);res.on('error',()=>{});if(req.method==='HEAD'||size===0){res.end();return true;}pipeline(fs.createReadStream(file,{start,end}),res,()=>{});return true;
   }catch(e){reply(res,e.code==='ENOENT'?404:500,{error:'เปิดไฟล์เพลงไม่ได้'});return true;}
  }
  return {scan,resolve,handle};
