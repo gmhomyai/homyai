@@ -68,14 +68,9 @@
               <span>⌕</span>
               <input id="searchInput" type="search" placeholder="ค้นหาชื่อเพลง ศิลปิน หรือรหัสเพลง..." autocomplete="off">
             </label>
-            <select id="searchMode" aria-label="แหล่งค้นหา">
-              <option value="both">ในเครื่องก่อน → YouTube</option>
-              <option value="local">ในเครื่องก่อน</option>
-              <option value="youtube">YouTube</option>
-            </select>
             <button id="searchBtn" class="button primary">ค้นหา</button>
           </div>
-          <div class="external-links"><label for="youtubeUrlInput">ลิงก์ YouTube</label><div class="external-link-row"><input id="youtubeUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=..."><button id="addYoutubeLink" class="button ghost" type="button">เพิ่มคิว</button></div><small>คำค้น YouTube ที่สำเร็จบันทึกบนเซิร์ฟเวอร์แบบไม่ผูกบัญชีเพื่อใช้ผลแคชร่วมกัน</small></div>
+          <div class="search-mode-row"><span class="muted">แหล่งค้นหา</span><select id="searchMode" aria-label="แหล่งค้นหา"><option value="both">ในเครื่องก่อน → YouTube</option><option value="local">ในเครื่องก่อน</option><option value="youtube">YouTube</option></select></div>
         </div>
 
             <section class="panel results-panel">
