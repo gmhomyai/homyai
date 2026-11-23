@@ -23,15 +23,30 @@ function parseInfoText(text) { const info={}; text.split(/\r?\n/).forEach(line=>
 function parseDbf(buffer) { const bytes=new Uint8Array(buffer), view=new DataView(buffer); const decoder=new TextDecoder('windows-874'); const records=view.getUint32(4,true), header=view.getUint16(8,true), recordLength=view.getUint16(10,true); const fields=[]; for(let p=32; p<bytes.length && bytes[p]!==13; p+=32) fields.push({name:decoder.decode(bytes.slice(p,p+11)).replace(/\0/g,'').trim(), length:bytes[p+16]}); const rows=[]; for(let r=0;r<records;r++){ const row={}, start=header+r*recordLength; let p=start+1; fields.forEach(f=>{row[f.name]=decoder.decode(bytes.slice(p,p+f.length)).trim();p+=f.length;}); rows.push(row); } return rows; }
 function sourceBadge(source) { return source === 'youtube' ? '<span class="source-badge youtube">YOUTUBE</span>' : source==='server'?'<span class="source-badge local">SERVER</span>':'<span class="source-badge local">LOCAL</span>'; }
 function youtubeVideoId(url) { return String(url||'').match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/i)?.[1]; }
+const thumbPlaceholder='data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="60"><rect width="96" height="60" fill="#273451"/><text x="48" y="36" text-anchor="middle" fill="#a6b4ff" font-size="24">▶</text></svg>');
+const thumbObservers=new WeakMap();
 function attachThumbnail(song, image) {
-  image.alt=''; image.loading='lazy'; image.className='song-thumb';
-  if (song.source === 'youtube') { const id=youtubeVideoId(song.url); image.src=id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : ''; return; }
-  image.src='data:image/svg+xml;charset=UTF-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="60"><rect width="96" height="60" fill="#273451"/><text x="48" y="36" text-anchor="middle" fill="#a6b4ff" font-size="24">▶</text></svg>');
-  if(song.source==='server')return;
-  if (!song.url || !/\.(mpg|mpeg|avi|mp4|m4v|webm)$/i.test(song.fileName||song.code||song.url)) return;
-  const video=document.createElement('video'); video.muted=true; video.preload='metadata'; video.src=song.url;
-  const capture=()=>{ try { const canvas=document.createElement('canvas'); canvas.width=160; canvas.height=90; canvas.getContext('2d').drawImage(video,0,0,160,90); image.src=canvas.toDataURL('image/jpeg',.72); } catch {} video.remove(); };
-  video.addEventListener('loadeddata',()=>{ try { video.currentTime=Math.min(1,video.duration||1); } catch { capture(); } }); video.addEventListener('seeked',capture,{once:true}); video.addEventListener('error',()=>video.remove(),{once:true});
+  image.alt=''; image.loading='lazy'; image.classList.add('song-thumb'); image.src=thumbPlaceholder;
+  if (song.source === 'youtube') { const id=youtubeVideoId(song.url); image.src=id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : thumbPlaceholder; return; }
+  if (!song.url || !/\.(mpg|mpeg|avi|mp4|m4v|webm)$/i.test(song.fileName||song.code||'')) return;
+  let started=false;
+  const capture=()=>{
+    if(started)return; started=true;
+    const video=document.createElement('video'); video.muted=true; video.preload='metadata'; video.src=song.url;
+    let finished=false;
+    const cleanup=()=>{ video.removeAttribute('src'); video.load(); video.remove(); };
+    const done=()=>{ if(finished)return; finished=true; try { const canvas=document.createElement('canvas'); canvas.width=160; canvas.height=90; canvas.getContext('2d').drawImage(video,0,0,160,90); image.src=canvas.toDataURL('image/jpeg',.72); } catch {} cleanup(); };
+    const failed=()=>{ if(finished)return; finished=true; cleanup(); };
+    video.addEventListener('loadeddata',()=>{ try { video.currentTime=Math.min(1,video.duration||1); } catch { done(); } },{once:true});
+    video.addEventListener('seeked',done,{once:true}); video.addEventListener('error',failed,{once:true});
+    setTimeout(()=>{ if(video.readyState>=2)done(); else failed(); },4000);
+  };
+  if ('IntersectionObserver' in window) {
+    const timer=setTimeout(()=>{ if(!started)capture(); },1200);
+    const observer=new IntersectionObserver(entries=>{ if(entries.some(e=>e.isIntersecting)){clearTimeout(timer);observer.disconnect();thumbObservers.delete(image);capture();} },{rootMargin:'600px 0px'});
+    const previous=thumbObservers.get(image); if(previous)previous.disconnect();
+    thumbObservers.set(image,observer); observer.observe(image);
+  } else capture();
 }
 
 function songCard(song, inQueue = false) {
@@ -54,7 +69,7 @@ function renderHistory() { const root=$('history'); root.innerHTML=''; if(!state
 let playlistRevision=0;
 async function playlistRequest(url,method='GET',data){const options={method,headers:{}};if(data!==undefined){options.headers['Content-Type']='application/json';options.body=JSON.stringify(data);}const r=await fetch(url,options);const body=await r.json();if(!r.ok)throw new Error(body.error||`HTTP ${r.status}`);return body;}
 function resolvePopularSongs(popular,library,limit){return popular.map(p=>{const found=library.find(s=>s.id===p.id&&(s.source==='server'||s.source==='youtube'));if(found)return {...found,meta:`เล่น ${p.plays} ครั้ง · ${found.meta||''}`};const m=p.source==='youtube'&&/^youtube:([A-Za-z0-9_-]{11})$/.exec(p.id);return m?{id:p.id,source:'youtube',title:p.title,meta:`เล่น ${p.plays} ครั้ง · YouTube`,url:`https://www.youtube.com/watch?v=${m[1]}`}:null;}).filter(Boolean).slice(0,limit);}
-async function loadPopularSidebar(){const root=$('popularTop10');try{const data=await playlistRequest('/api/stats'),songs=resolvePopularSongs(data.popular||[],state.songs,10);root.replaceChildren();if(!songs.length){const empty=document.createElement('span');empty.className='muted';empty.textContent='ยังไม่มีเพลงที่เล่นบ่อย';root.append(empty);return;}for(const [i,song] of songs.entries()){const row=document.createElement('div');row.className='popular-entry';const label=document.createElement('span');label.className='popular-name';label.textContent=`${i+1}. ${song.title}`;label.title=`${song.title} · ${song.meta}`;const play=document.createElement('button');play.type='button';play.className='popular-play';play.textContent='เล่น';play.onclick=()=>playSong(song);const queue=document.createElement('button');queue.type='button';queue.className='popular-play';queue.textContent='+ คิว';queue.onclick=()=>addToQueue(song);row.append(label,play,queue);root.append(row);}}catch{root.textContent='โหลดรายการเพลงที่เล่นบ่อยไม่ได้';}}
+async function loadPopularSidebar(){const root=$('popularTop10');try{const data=await playlistRequest('/api/stats'),songs=resolvePopularSongs(data.popular||[],state.songs,10);root.replaceChildren();if(!songs.length){const empty=document.createElement('span');empty.className='muted';empty.textContent='ยังไม่มีเพลงที่เล่นบ่อย';root.append(empty);return;}for(const [i,song] of songs.entries()){const row=document.createElement('div');row.className='popular-entry';const thumb=document.createElement('img');thumb.className='popular-thumb';attachThumbnail(song,thumb);row.append(thumb);const label=document.createElement('span');label.className='popular-name';label.textContent=`${i+1}. ${song.title}`;label.title=`${song.title} · ${song.meta}`;const play=document.createElement('button');play.type='button';play.className='popular-play';play.textContent='เล่น';play.onclick=()=>playSong(song);const queue=document.createElement('button');queue.type='button';queue.className='popular-play';queue.textContent='+ คิว';queue.onclick=()=>addToQueue(song);row.append(label,play,queue);root.append(row);}}catch{root.textContent='โหลดรายการเพลงที่เล่นบ่อยไม่ได้';}}
 async function loadPlaylists(selectId){try{const data=await playlistRequest('/api/playlists'),select=$('playlistSelect'),previous=selectId??select.value;select.replaceChildren();const common=document.createElement('option');common.value='popular';common.textContent='เพลงที่เล่นบ่อย · ทุกคน';select.append(common);for(const p of data.playlists){const option=document.createElement('option');option.value=String(p.id);option.textContent=p.name;select.append(option);}select.value=[...select.options].some(o=>o.value===String(previous))?String(previous):'popular';await loadPlaylistSongs();}catch(e){$('playlistStatus').textContent=`โหลดเพลย์ลิสต์ไม่ได้: ${e.message}`;}}
 async function loadPlaylistSongs(){const revision=++playlistRevision,id=$('playlistSelect').value,isPopular=id==='popular';$('playlistRename').disabled=isPopular;$('playlistDelete').disabled=isPopular;$('playlistStatus').textContent='กำลังโหลด...';try{let items;if(isPopular){const data=await playlistRequest('/api/stats');items=resolvePopularSongs(data.popular||[],state.songs,20);}else items=(await playlistRequest(`/api/playlists/${encodeURIComponent(id)}/items`)).items;if(revision!==playlistRevision)return;playlistItems=items;playlistPage=0;$('playlistStatus').textContent=`${items.length} เพลง`;renderPlaylistPage();}catch(e){if(revision!==playlistRevision)return;playlistItems=[];renderPlaylistPage();$('playlistStatus').textContent=`โหลดรายการไม่ได้: ${e.message}`;}}
 function renderPlaylistPage(){const root=$('playlistSongs'),pages=Math.max(1,Math.ceil(playlistItems.length/20));playlistPage=Math.max(0,Math.min(playlistPage,pages-1));root.replaceChildren();root.className=playlistItems.length?'song-list':'song-list empty-state compact';if(!playlistItems.length){const empty=document.createElement('span');empty.textContent='ยังไม่มีเพลงในรายการ';root.append(empty);}for(const song of playlistItems.slice(playlistPage*20,playlistPage*20+20)){const card=songCard(song);if(song.itemId){const b=document.createElement('button');b.textContent='ลบจากรายการ';b.onclick=()=>removePlaylistSong(song.itemId);card.querySelector('.song-actions').append(b);}root.append(card);}$('playlistPage').textContent=`หน้า ${playlistPage+1} / ${pages}`;$('playlistPrev').disabled=playlistPage===0;$('playlistNext').disabled=playlistPage>=pages-1;}
@@ -81,7 +96,23 @@ let currentSong = null;
 function updateMini(song) { currentSong=song; $('miniTitle').textContent=song?.title||'ยังไม่มีเพลง'; $('miniMeta').textContent=song?.meta||''; const badge=$('miniSource'); badge.textContent=(song?.source||'local').toUpperCase(); badge.className=`source-badge ${song?.source||'local'}`; }
 function queueIndex() { return currentSong ? state.queue.findIndex(s=>s.id===currentSong.id) : -1; }
 function playRelative(direction) { if (!state.queue.length) return; let i=queueIndex(); i=i<0 ? 0 : (i+direction+state.queue.length)%state.queue.length; playSong(state.queue[i]); updateMini(state.queue[i]); }
-function advanceQueue(forcePlay=false) { if(!state.queue.length && !currentSong)return; const current=state.queue.length ? state.queue[Math.max(0,queueIndex())] : currentSong; recordHistory(current); state.queue=state.queue.filter(s=>s.id!==current.id); renderQueue(); send({type:'queue',queue:state.queue.map(publicSong)}); if(!(forcePlay||autoPlayNext))return; if(state.queue.length){playSong(state.queue[0]);return;} const pool=state.songs.filter(s=>s.source==='local'||s.source==='server'||s.source==='youtube'); const pos=pool.findIndex(s=>s.id===current.id); const next=pool[(pos+1)%pool.length]; if(next && next.id!==current.id)playSong(next); }
+let advancing=false;
+async function advanceQueue(forcePlay=false) {
+  if(advancing||(!state.queue.length&&!currentSong))return;
+  advancing=true;
+  try{
+    const current=state.queue.length?state.queue[Math.max(0,queueIndex())]:currentSong;
+    recordHistory(current);
+    state.queue=state.queue.filter(s=>s.id!==current?.id);
+    renderQueue(); send({type:'queue',queue:state.queue.map(publicSong)});
+    if(!(forcePlay||autoPlayNext))return;
+    if(state.queue.length){playSong(state.queue[0]);return;}
+    const pool=state.songs.filter(s=>s.source==='local'||s.source==='server'||s.source==='youtube');
+    const recent=state.history.slice(0,5).map(s=>s.id);
+    const next=await (window.KaraokeTempo?.chooseNext||((list,now)=>list.find(s=>s.id!==now?.id)||null))(pool,current,recent);
+    if(next&&next.id!==current?.id)playSong(next);
+  }finally{advancing=false;}
+}
 async function toggleVocalReduction() { const media=$('inlineStage').querySelector('audio,video'); if(!media || media.tagName==='IFRAME'){ alert('ฟังก์ชันนี้ใช้กับไฟล์เสียง/วิดีโอในเครื่องเท่านั้น'); return; } if(!vocalAudio.source || vocalAudio.media!==media){ try { vocalAudio.context?.close(); const context=new AudioContext(); const source=context.createMediaElementSource(media); const split=context.createChannelSplitter(2), merge=context.createChannelMerger(2), l=context.createGain(), r=context.createGain(); l.gain.value=1; r.gain.value=-1; source.connect(context.destination); split.connect(l,0); split.connect(r,1); l.connect(merge,0,0); r.connect(merge,0,0); r.connect(merge,0,1); l.connect(merge,0,1); vocalAudio={context,source,merge,media,enabled:false}; } catch { alert('เบราว์เซอร์ไม่รองรับการประมวลผลเสียงนี้'); return; } } if(vocalAudio.enabled){ vocalAudio.source.disconnect(); vocalAudio.source.connect(vocalAudio.context.destination); vocalAudio.enabled=false; $('vocalReduceBtn').textContent='ลดเสียงร้อง'; } else { vocalAudio.source.disconnect(); vocalAudio.source.connect(vocalAudio.merge); vocalAudio.merge.connect(vocalAudio.context.destination); vocalAudio.context.resume(); vocalAudio.enabled=true; $('vocalReduceBtn').textContent='เสียงร้องลดแล้ว'; } }
 function sendControl(type) { if(type==='togglePause'){ const media=$('inlineStage').querySelector('video,audio'); if(media){ if(media.paused) media.play().catch(()=>{}); else media.pause(); } } send({type}); }
 
