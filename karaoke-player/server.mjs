@@ -3,9 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import {handleAccount,authenticatedUser,rejectUnsafeMutation} from '../karaoke-auth/player-access.mjs';
+import {handleAccount,authenticatedUser,rejectUnsafeMutation,publicUser,usePoints,recordVisit,getVisitStats} from '../karaoke-auth/player-access.mjs';
 import {createLibrary} from './server-library.mjs';
 import {handlePlaylists} from '../karaoke-auth/playlists.mjs';
+import {handleAdmin,applySongOverrides} from '../karaoke-auth/admin.mjs';
 import {recordSharedQuery} from './shared-search.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -16,7 +17,9 @@ const localFfmpeg = process.platform === 'win32' ? path.join(root, 'tools', 'ffm
 const ffmpegCommand = fs.existsSync(localFfmpeg) ? localFfmpeg : 'ffmpeg';
 const remoteState = {catalog:[],queue:[],history:[],current:null,command:null,seq:0};
 const remoteEvents = new Map();
-const library = createLibrary(process.env.KARAOKE_LIBRARY_ROOT || undefined);
+const library = createLibrary(process.env.KARAOKE_LIBRARY_ROOT || undefined, async songs => {
+  try { return await applySongOverrides(songs); } catch { return songs; }
+});
 let youtubeKey = process.env.YOUTUBE_API_KEY || '';
 if (!youtubeKey && fs.existsSync(configPath)) { try { youtubeKey = JSON.parse(fs.readFileSync(configPath, 'utf8')).youtubeApiKey || ''; } catch {} }
 let stats = {searches:[], popular:{}, youtubeCache:{}};
@@ -28,11 +31,34 @@ import { execFile, spawn } from 'node:child_process';
 const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','button-highlight.js','tempo.js','normalization.js','styles.css']);
 const server = http.createServer(async(req,res)=>{
   let pathname;try{pathname=decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);}catch{return json(res,400,{error:'Bad request'});}
+  const visitPages=new Set(['/account','/account/','/karaoke-player','/karaoke-player/','/karaoke-player/index.html','/karaoke-player/player.html','/karaoke-player/remote.html','/karaoke-player/setup.html','/admin','/admin/']);
+  if(req.method==='GET'&&visitPages.has(pathname))recordVisit(req).catch(()=>{});
   try{if(await handleAccount(req,res,pathname))return;}catch{ return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'}); }
   let user;try{user=await authenticatedUser(req);}catch{return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'});}
   if(!user){if(req.method==='GET'&&!pathname.startsWith('/api/')){res.writeHead(303,{'Location':'/account','Cache-Control':'no-store'});return res.end();}return json(res,401,{error:'กรุณาเข้าสู่ระบบ'});}
   if(rejectUnsafeMutation(req,res))return;
   if(['/api/youtube-key','/api/restart'].includes(pathname)&&user.role!=='admin')return json(res,403,{error:'เฉพาะผู้ดูแลระบบ'});
+  if(pathname==='/api/session'&&req.method==='GET')return json(res,200,{user:publicUser(user)});
+  if(pathname==='/api/visits'&&req.method==='GET'){try{return json(res,200,await getVisitStats());}catch{return json(res,200,{today:0,total:0});}}
+  if(pathname==='/api/points/use'&&req.method==='POST'){
+   if(user.role==='guest')return json(res,403,{error:'ผู้เข้าชมไม่สามารถใช้แต้มได้'});
+   if(user.role!=='member')return json(res,200,{ok:true,points:user.points});
+   let data;try{let raw='';for await(const part of req){raw+=part;if(raw.length>4096)break;}data=JSON.parse(raw);}catch{return json(res,400,{error:'ข้อมูลไม่ถูกต้อง'});}
+   if(!['search','play'].includes(data?.kind))return json(res,400,{error:'ประเภทการใช้แต้มไม่ถูกต้อง'});
+   try{const points=await usePoints(user.id,data.kind);return json(res,200,{ok:true,points});}
+   catch(error){if(error.message==='NOT_ENOUGH_POINTS')return json(res,402,{error:'แต้มไม่เพียงพอ',points:error.points});console.error('Points error:',error.code||error.message);return json(res,500,{error:'ระบบแต้มขัดข้อง'});}
+  }
+  if(pathname.startsWith('/admin-api/'))return handleAdmin(req,res,pathname,user,library);
+  if(['/admin','/admin/','/admin.html','/admin.js','/admin.css'].includes(pathname)){
+   if(user.role!=='admin'){
+    if(req.method==='GET'&&!pathname.endsWith('.js')&&!pathname.endsWith('.css')){res.writeHead(303,{'Location':'/karaoke-player/','Cache-Control':'no-store'});return res.end();}
+    return json(res,403,{error:'เฉพาะผู้ดูแลระบบ'});
+   }
+   const name=pathname.endsWith('.js')?'admin.js':pathname.endsWith('.css')?'admin.css':'admin.html';
+   const file=path.join(root,name);
+   fs.stat(file,(err,stat)=>{if(err||!stat.isFile()){res.writeHead(404);return res.end('Not found');}res.writeHead(200,{'Content-Type':types[path.extname(file).toLowerCase()]||'application/octet-stream','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});fs.createReadStream(file).pipe(res);});
+   return;
+  }
   if(await handlePlaylists(req,res,pathname,user,library))return;
   if(await library.handle(req,res,pathname))return;
   if (pathname === '/api/remote/state' && req.method === 'GET') { res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify(remoteState)); }
@@ -55,6 +81,7 @@ const server = http.createServer(async(req,res)=>{
     return;
   }
   if (pathname === '/api/youtube-search') {
+    if(user.role==='guest')return json(res,403,{error:'ผู้เข้าชมไม่สามารถค้นหา YouTube ได้'});
     const query = new URL(req.url, `http://${req.headers.host}`).searchParams.get('q')?.trim();
     if (!youtubeKey) { res.writeHead(503, {'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify({error:'ยังไม่ได้ตั้งค่า YOUTUBE_API_KEY'})); }
     if (!query) { res.writeHead(400, {'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify({error:'ต้องระบุคำค้นหา'})); }

@@ -1,5 +1,6 @@
 import mysql from 'mysql2/promise';
 import path from 'node:path';
+import {usePoints,refundPoints} from './player-access.mjs';
 const pool=mysql.createPool({host:process.env.KARAOKE_DB_HOST||'127.0.0.1',port:Number(process.env.KARAOKE_DB_PORT||3306),user:process.env.KARAOKE_DB_USER||'root',password:process.env.KARAOKE_DB_PASSWORD||'',database:process.env.KARAOKE_DB_NAME||'homyai_karaoke_accounts',connectionLimit:5,charset:'utf8mb4'});
 const respond=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
 async function readBody(req){let size=0;const parts=[];for await(const part of req){size+=part.length;if(size>4096)throw new Error('BODY_TOO_LARGE');parts.push(part);}const value=JSON.parse(Buffer.concat(parts).toString('utf8'));if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('INVALID');return value;}
@@ -9,9 +10,18 @@ export async function handlePlaylists(req,res,pathname,user,library){
  if(!pathname.startsWith('/api/playlists'))return false;
  const match=/^\/api\/playlists(?:\/(\d+)(?:\/items(?:\/(\d+))?)?)?\/?$/.exec(pathname);if(!match){respond(res,404,{error:'ไม่พบรายการ'});return true;}
  const id=match[1],itemId=match[2],isItems=pathname.includes('/items');
+ if(user.role==='guest'&&req.method!=='GET'){respond(res,403,{error:'ผู้เข้าชมไม่สามารถสร้างหรือแก้ไขเพลย์ลิสต์ได้'});return true;}
  try{
   if(!id&&req.method==='GET'){const [rows]=await pool.execute('SELECT id,name FROM karaoke_playlists WHERE owner_id=? ORDER BY id DESC',[user.id]);respond(res,200,{playlists:rows});return true;}
-  if(!id&&req.method==='POST'){const data=await readBody(req);if(!validName(data.name)){respond(res,400,{error:'ชื่อเพลย์ลิสต์ต้องมี 1–80 ตัวอักษร'});return true;}const [r]=await pool.execute('INSERT INTO karaoke_playlists (owner_id,name) VALUES (?,?)',[user.id,data.name.trim()]);respond(res,201,{id:r.insertId,name:data.name.trim()});return true;}
+  if(!id&&req.method==='POST'){
+  const data=await readBody(req);if(!validName(data.name)){respond(res,400,{error:'ชื่อเพลย์ลิสต์ต้องมี 1–80 ตัวอักษร'});return true;}
+  if(user.role==='member'){
+   try{await usePoints(user.id,'playlist');}catch(e){respond(res,402,{error:e.message==='NOT_ENOUGH_POINTS'?'แต้มไม่เพียงพอ (ต้องการ 5 แต้ม)':'ใช้แต้มไม่ได้',points:e.points});return true;}
+  }
+  try{const [r]=await pool.execute('INSERT INTO karaoke_playlists (owner_id,name) VALUES (?,?)',[user.id,data.name.trim()]);respond(res,201,{id:r.insertId,name:data.name.trim()});}
+  catch(e){if(user.role==='member')await refundPoints(user.id,'playlist');throw e;}
+  return true;
+ }
   if(!id){respond(res,405,{error:'Method not allowed'});return true;}
   const [owned]=await pool.execute('SELECT id FROM karaoke_playlists WHERE id=? AND owner_id=?',[id,user.id]);if(!owned.length){respond(res,404,{error:'ไม่พบเพลย์ลิสต์'});return true;}
   if(!isItems&&req.method==='PATCH'){const data=await readBody(req);if(!validName(data.name)){respond(res,400,{error:'ชื่อเพลย์ลิสต์ต้องมี 1–80 ตัวอักษร'});return true;}await pool.execute('UPDATE karaoke_playlists SET name=? WHERE id=? AND owner_id=?',[data.name.trim(),id,user.id]);respond(res,200,{ok:true});return true;}

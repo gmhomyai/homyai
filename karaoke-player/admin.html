@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>HOMYAI PLAYER — จัดการระบบ</title>
+  <link rel="stylesheet" href="/admin.css">
+</head>
+<body>
+  <main class="admin-shell">
+    <header class="admin-topbar">
+      <div>
+        <p class="eyebrow">ADMIN CONSOLE</p>
+        <h1>จัดการระบบ HOMYAI PLAYER</h1>
+        <p id="adminUser" class="muted">กำลังตรวจสอบสิทธิ์...</p>
+      </div>
+      <div class="admin-top-actions">
+        <a class="button ghost" href="/karaoke-player/">← กลับเพลเยอร์</a>
+        <button id="adminLogout" class="button ghost" type="button">ออกจากระบบ</button>
+      </div>
+    </header>
+
+    <nav class="admin-tabs" aria-label="แท็บจัดการ">
+      <button type="button" class="tab-button active" data-tab="members">สมาชิก</button>
+      <button type="button" class="tab-button" data-tab="songs">เพลง</button>
+    </nav>
+
+    <p class="visit-strip">👥 ผู้เข้าใช้งานวันนี้ <b id="adminVisitsToday">–</b> คน · รวม <b id="adminVisitsTotal">–</b> คน <button id="visitsReload" class="button ghost small" type="button">รีโหลด</button></p>
+
+    <section id="tab-members" class="admin-tab">
+      <div class="admin-grid">
+        <form id="memberForm" class="admin-card">
+          <h2 id="memberFormTitle">เพิ่มสมาชิก</h2>
+          <input type="hidden" id="memberId">
+          <label>ชื่อผู้ใช้ <input id="memberUsername" autocomplete="off" required></label>
+          <label>ชื่อที่แสดง <input id="memberDisplayName" required></label>
+          <label>รหัสผ่าน <input id="memberPassword" type="password" autocomplete="new-password" placeholder="อย่างน้อย 12 ตัวอักษร"></label>
+          <label>ระดับ
+            <select id="memberRole">
+              <option value="guest">ผู้เข้าชม</option>
+              <option value="member">สมาชิก</option>
+              <option value="admin">แอดมิน</option>
+            </select>
+          </label>
+          <label>แต้มเริ่มต้น <input id="memberPoints" type="number" min="0" max="1000000000" value="0"></label>
+          <label class="check-line"><input id="memberActive" type="checkbox" checked> เปิดใช้งาน</label>
+          <div class="form-actions">
+            <button id="memberSubmit" class="button primary" type="submit">เพิ่มสมาชิก</button>
+            <button id="memberReset" class="button ghost" type="button">ยกเลิก</button>
+          </div>
+        </form>
+        <div class="admin-card">
+          <h2>เติมแต้ม / ปรับแต้ม</h2>
+          <p class="muted">สมาชิกใหม่ผ่านหน้า /account จะเป็นผู้เข้าชมและได้ 0 แต้ม ต้องอัปเกรดเป็นสมาชิกแล้วเติมแต้มให้</p>
+          <label>สมาชิก <select id="pointsMember"></select></label>
+          <label>จำนวนแต้ม (ติดลบเพื่อหัก) <input id="pointsAmount" type="number" value="10" min="-1000000000" max="1000000000"></label>
+          <button id="pointsSubmit" class="button primary full" type="button">บันทึกแต้ม</button>
+        </div>
+      </div>
+      <p id="memberStatus" class="admin-status" role="status"></p>
+      <div class="admin-card table-card">
+        <div class="table-heading"><h2>รายชื่อสมาชิก</h2><button id="membersReload" class="button ghost" type="button">รีโหลด</button></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>ชื่อผู้ใช้</th><th>ชื่อที่แสดง</th><th>ระดับ</th><th>สถานะ</th><th>แต้ม</th><th>จัดการ</th></tr></thead>
+            <tbody id="memberRows"><tr><td colspan="6" class="muted">กำลังโหลด...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-songs" class="admin-tab" hidden>
+      <div class="admin-grid">
+        <form id="songForm" class="admin-card">
+          <h2 id="songFormTitle">เพิ่มเพลง / แก้ไขรายการ</h2>
+          <input type="hidden" id="songAdminId">
+          <label>แหล่ง
+            <select id="songSource">
+              <option value="server">เพลงในคลังเซิร์ฟเวอร์</option>
+              <option value="youtube">YouTube (เพิ่มเอง ไม่ใช้ API)</option>
+            </select>
+          </label>
+          <label>รหัสเพลงเซิร์ฟเวอร์ หรือลิงก์/รหัส video YouTube <input id="songTrackKey" required></label>
+          <label>ชื่อเพลง <input id="songTitle" required></label>
+          <label>รายละเอียด <input id="songMeta"></label>
+          <label class="check-line"><input id="songHidden" type="checkbox"> ซ่อนจากรายการเพลง</label>
+          <div class="form-actions">
+            <button id="songSubmit" class="button primary" type="submit">บันทึก</button>
+            <button id="songReset" class="button ghost" type="button">ยกเลิก</button>
+          </div>
+        </form>
+        <div class="admin-card">
+          <h2>หมายเหตุ</h2>
+          <p class="muted">การแก้ชื่อ/ซ่อนเพลงเซิร์ฟเวอร์จะบันทึกเป็นรายการoverride ไม่แก้ชื่อไฟล์ต้นฉบับ ปุ่ม“ลบไฟล์จริง”จะลบไฟล์ออกจากคลังเซิร์ฟเวอร์ด้วย และต้องกดยืนยันก่อนเสมอ</p>
+          <p class="muted">เพลง YouTube ที่เพิ่มเองแสดงเป็นรายการเพลงโดยไม่ต้องค้นหาผ่าน API แต้มไม่ถูกหักสำหรับการจัดการของแอดมิน</p>
+        </div>
+      </div>
+      <p id="songStatus" class="admin-status" role="status"></p>
+      <div class="admin-card table-card">
+        <div class="table-heading"><h2>รายการเพลง</h2><button id="songsReload" class="button ghost" type="button">รีโหลด</button></div>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>ชื่อเพลง</th><th>แหล่ง</th><th>รหัส / ไฟล์</th><th>สถานะ</th><th>จัดการ</th></tr></thead>
+            <tbody id="songRows"><tr><td colspan="5" class="muted">กำลังโหลด...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+  <script src="/admin.js"></script>
+</body>
+</html>

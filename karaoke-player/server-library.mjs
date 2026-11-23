@@ -8,7 +8,7 @@ const MAX_FILES=15000;
 const validExtension=name=>Object.hasOwn(mime,path.extname(name).toLowerCase());
 const within=(root,candidate)=>{const rel=path.relative(root,candidate);return rel!==''&&!rel.startsWith('..'+path.sep)&&rel!=='..'&&!path.isAbsolute(rel);};
 const reply=(res,status,data)=>{if(res.headersSent||res.writableEnded||res.destroyed){try{res.end();}catch{}return;}res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
-export function createLibrary(root=path.join(os.homedir(),'Karaoke','Songs')){
+export function createLibrary(root=path.join(os.homedir(),'Karaoke','Songs'),transform=null){
  let cached=null,cachedAt=0,inFlight=null;
  async function rootPath(){return fs.promises.realpath(root);}
  async function scan(){
@@ -33,7 +33,7 @@ export function createLibrary(root=path.join(os.homedir(),'Karaoke','Songs')){
   const real=await fs.promises.realpath(candidate);if(!within(base,real))return null;const stat=await fs.promises.stat(real);return stat.isFile()?{file:real,stat}:null;
  }
  async function handle(req,res,pathname){
-  if(pathname==='/api/library'&&req.method==='GET'){try{const refresh=new URL(req.url,'http://localhost').searchParams.get('refresh')==='1';if(refresh||!cached||Date.now()-cachedAt>60000){if(!inFlight)inFlight=scan().then(data=>{cached=data;cachedAt=Date.now();return data;}).finally(()=>{inFlight=null;});await inFlight;}reply(res,200,cached);}catch(e){if(e.code==='ENOENT')reply(res,200,{songs:[],truncated:false,notice:'ไม่พบโฟลเดอร์เพลงบนเซิร์ฟเวอร์'});else reply(res,500,{error:'อ่านคลังเพลงบนเซิร์ฟเวอร์ไม่ได้'});}return true;}
+  if(pathname==='/api/library'&&req.method==='GET'){try{const refresh=new URL(req.url,'http://localhost').searchParams.get('refresh')==='1';if(refresh||!cached||Date.now()-cachedAt>60000){if(!inFlight)inFlight=scan().then(data=>{cached=data;cachedAt=Date.now();return data;}).finally(()=>{inFlight=null;});await inFlight;}const payload=transform?{...cached,songs:await transform(cached.songs)}:cached;reply(res,200,payload);}catch(e){if(e.code==='ENOENT')reply(res,200,{songs:[],truncated:false,notice:'ไม่พบโฟลเดอร์เพลงบนเซิร์ฟเวอร์'});else reply(res,500,{error:'อ่านคลังเพลงบนเซิร์ฟเวอร์ไม่ได้'});}return true;}
   if(!pathname.startsWith('/api/library/stream/'))return false;
   if(!['GET','HEAD'].includes(req.method)){reply(res,405,{error:'Method not allowed'});return true;}
   try{const found=await resolve(pathname.slice('/api/library/stream/'.length));if(!found){reply(res,404,{error:'ไม่พบเพลง'});return true;}
