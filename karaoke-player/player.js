@@ -1,5 +1,7 @@
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('karaoke-player') : null;
 const $ = id => document.getElementById(id);
+function closeCastHelp(){ $('castHelpModal').classList.add('hidden');$('castHelpBtn').focus(); }
+$('castHelpBtn').addEventListener('click',()=>{$('castHelpModal').classList.remove('hidden');$('closeCastHelp').focus();});$('closeCastHelp').addEventListener('click',closeCastHelp);document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('castHelpModal').classList.contains('hidden'))closeCastHelp();});
 let currentUrl = null; let currentVideo = null; let paused = false;
 const escapeText = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 document.addEventListener('ended',event=>{ if(event.target.tagName==='AUDIO'||event.target.tagName==='VIDEO') channel?.postMessage({type:'ended'}); },true);
@@ -18,4 +20,4 @@ document.getElementById('remoteQrBtn')?.addEventListener('click',()=>{ document.
 document.getElementById('closeQrBtn')?.addEventListener('click',()=>document.getElementById('qrModal').classList.add('hidden'));
 channel?.addEventListener('message', e => receive(e.data));
 window.addEventListener('storage', e=>{ if(e.key==='karaoke-player-event'&&e.newValue){try{receive(JSON.parse(e.newValue));}catch{}}});
-try { const current=JSON.parse(localStorage.getItem('karaoke-current')||'null'); if(current) play(current); } catch {}
+if(!new URLSearchParams(location.search).has('empty'))try { const current=JSON.parse(localStorage.getItem('karaoke-current')||'null'); if(current) play(current); } catch {}

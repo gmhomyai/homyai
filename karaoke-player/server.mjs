@@ -3,15 +3,20 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+import {handleAccount,authenticatedUser,rejectUnsafeMutation} from '../karaoke-auth/player-access.mjs';
+import {createLibrary} from './server-library.mjs';
+import {handlePlaylists} from '../karaoke-auth/playlists.mjs';
+import {recordSharedQuery} from './shared-search.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const port = Number(process.env.PORT || 8787);
 const configPath = path.join(root, 'youtube-config.json');
-const dataPath = path.join(root, 'karaoke-data.json');
+const dataPath = process.env.KARAOKE_DATA_PATH || path.join(root, 'karaoke-data.json');
 const localFfmpeg = process.platform === 'win32' ? path.join(root, 'tools', 'ffmpeg', 'bin', 'ffmpeg.exe') : path.join(root, 'tools', 'ffmpeg', 'bin', 'ffmpeg');
 const ffmpegCommand = fs.existsSync(localFfmpeg) ? localFfmpeg : 'ffmpeg';
 const remoteState = {catalog:[],queue:[],history:[],current:null,command:null,seq:0};
 const remoteEvents = new Map();
+const library = createLibrary(process.env.KARAOKE_LIBRARY_ROOT || undefined);
 let youtubeKey = process.env.YOUTUBE_API_KEY || '';
 if (!youtubeKey && fs.existsSync(configPath)) { try { youtubeKey = JSON.parse(fs.readFileSync(configPath, 'utf8')).youtubeApiKey || ''; } catch {} }
 let stats = {searches:[], popular:{}, youtubeCache:{}};
@@ -20,16 +25,23 @@ function saveStats() { try { fs.writeFileSync(dataPath, JSON.stringify(stats, nu
 function json(res, code, data) { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(data)); }
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'};
 import { execFile, spawn } from 'node:child_process';
-const server = http.createServer((req,res)=>{
-  const pathname = decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);
+const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','styles.css']);
+const server = http.createServer(async(req,res)=>{
+  let pathname;try{pathname=decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);}catch{return json(res,400,{error:'Bad request'});}
+  try{if(await handleAccount(req,res,pathname))return;}catch{ return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'}); }
+  let user;try{user=await authenticatedUser(req);}catch{return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'});}
+  if(!user){if(req.method==='GET'&&!pathname.startsWith('/api/')){res.writeHead(303,{'Location':'/account','Cache-Control':'no-store'});return res.end();}return json(res,401,{error:'กรุณาเข้าสู่ระบบ'});}
+  if(rejectUnsafeMutation(req,res))return;
+  if(['/api/youtube-key','/api/restart'].includes(pathname)&&user.role!=='admin')return json(res,403,{error:'เฉพาะผู้ดูแลระบบ'});
+  if(await handlePlaylists(req,res,pathname,user,library))return;
+  if(await library.handle(req,res,pathname))return;
   if (pathname === '/api/remote/state' && req.method === 'GET') { res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify(remoteState)); }
   if (pathname === '/api/connect-info' && req.method === 'GET') { const hosts=Object.values(os.networkInterfaces()).flat().filter(x=>x&&x.family==='IPv4'&&!x.internal).map(x=>x.address); res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify({hosts,port:candidatePort})); }
   if (pathname === '/api/remote/catalog' && req.method === 'POST') { let body=''; req.on('data',c=>body+=c); req.on('end',()=>{try{remoteState.catalog=JSON.parse(body).catalog||[];res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true}));}catch{res.writeHead(400);res.end('Bad request');}}); return; }
   if (pathname === '/api/remote/action' && req.method === 'POST') { let body=''; req.on('data',c=>body+=c); req.on('end',()=>{try{const data=JSON.parse(body);remoteState.command={...data,seq:++remoteState.seq};res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true}));}catch{res.writeHead(400);res.end('Bad request');}}); return; }
   if (pathname === '/api/remote/event' && req.method === 'POST') { let body=''; req.on('data',c=>body+=c); req.on('end',()=>{try{const data=JSON.parse(body);if(data.type==='queue')remoteState.queue=data.queue||[];if(data.type==='play')remoteState.current=data.song||null;if(data.type==='history')remoteState.history=data.history||[];res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify({ok:true}));}catch{res.writeHead(400);res.end('Bad request');}}); return; }
-  if (pathname === '/api/stats' && req.method === 'GET') { const popular=Object.values(stats.popular).sort((a,b)=>b.plays-a.plays).slice(0,20); return json(res,200,{searches:stats.searches.slice(0,20),popular}); }
-  if (pathname === '/api/stats/search' && req.method === 'POST') { let body=''; req.on('data',c=>body+=c); req.on('end',()=>{try{const data=JSON.parse(body),query=String(data.query||'').trim();if(query){stats.searches=[{query,at:Date.now()},...stats.searches.filter(x=>x.query!==query)].slice(0,100);saveStats();}json(res,200,{ok:true});}catch{json(res,400,{error:'Bad request'});}}); return; }
-  if (pathname === '/api/stats/play' && req.method === 'POST') { let body=''; req.on('data',c=>body+=c); req.on('end',()=>{try{const s=JSON.parse(body).song||{},id=String(s.id||'');if(id){const old=stats.popular[id]||{id,title:s.title||id,source:s.source||'local',plays:0};old.title=s.title||old.title;old.plays++;old.lastPlayed=Date.now();stats.popular[id]=old;saveStats();}json(res,200,{ok:true});}catch{json(res,400,{error:'Bad request'});}}); return; }
+  if (pathname === '/api/stats' && req.method === 'GET') { const popular=Object.values(stats.popular).filter(s=>['server','youtube'].includes(s.source)).sort((a,b)=>b.plays-a.plays).slice(0,20); return json(res,200,{popular}); }
+  if (pathname === '/api/stats/play' && req.method === 'POST') { let body=''; req.on('data',c=>{body+=c;if(body.length>4096)req.destroy();}); req.on('end',async()=>{try{const s=JSON.parse(body).song||{},id=typeof s.id==='string'?s.id:'',m=/^(server|youtube):([A-Za-z0-9_-]{1,2048})$/.exec(id);if(!m||m[1]!==s.source||(m[1]==='youtube'&&!/^[A-Za-z0-9_-]{11}$/.test(m[2]))||(m[1]==='server'&&!await library.resolve(m[2])))return json(res,400,{error:'ข้อมูลเพลงไม่ถูกต้อง'});const title=typeof s.title==='string'?s.title.slice(0,200):id;const old=stats.popular[id]||{id,title,source:m[1],plays:0};old.title=title;old.plays++;old.lastPlayed=Date.now();stats.popular[id]=old;saveStats();json(res,200,{ok:true});}catch{json(res,400,{error:'Bad request'});}}); return; }
   if (pathname === '/api/remote/push' && req.method === 'POST') {
     let body=''; req.setEncoding('utf8'); req.on('data', chunk => { body += chunk; if (body.length > 20000) req.destroy(); });
     req.on('end', () => { try { const data=JSON.parse(body); const room=String(data.room||'main').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,40)||'main'; const list=remoteEvents.get(room)||[]; list.push({id:Date.now()+Math.random(),type:data.type,payload:data.payload||{}}); remoteEvents.set(room,list.slice(-100)); res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({ok:true})); } catch(error) { res.writeHead(400,{'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({error:error.message})); } }); return;
@@ -46,15 +58,16 @@ const server = http.createServer((req,res)=>{
     const query = new URL(req.url, `http://${req.headers.host}`).searchParams.get('q')?.trim();
     if (!youtubeKey) { res.writeHead(503, {'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify({error:'ยังไม่ได้ตั้งค่า YOUTUBE_API_KEY'})); }
     if (!query) { res.writeHead(400, {'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify({error:'ต้องระบุคำค้นหา'})); }
-    const cache=stats.youtubeCache[query.toLowerCase()]; if(cache && Date.now()-cache.at<86400000) return json(res,200,{items:cache.items,cached:true});
+    if(query.length>200)return json(res,400,{error:'คำค้นยาวเกิน 200 ตัวอักษร'});
+    const cache=stats.youtubeCache[query.toLowerCase()]; if(cache && Date.now()-cache.at<86400000){recordSharedQuery(stats,query);saveStats();return json(res,200,{items:cache.items,cached:true});}
     const api = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&q=${encodeURIComponent(query)}&key=${encodeURIComponent(youtubeKey)}`;
-    fetch(api).then(r=>r.json().then(data=>({ok:r.ok,data}))).then(({ok,data})=>{ const items=(data.items||[]).filter(x=>x.id?.videoId).map(x=>({id:x.id.videoId,title:x.snippet.title,channelTitle:x.snippet.channelTitle})); if(ok){stats.youtubeCache[query.toLowerCase()]={at:Date.now(),items};saveStats();} json(res,ok?200:502,ok?{items,cached:false}:{error:data.error?.message||'YouTube API error'}); }).catch(error=>json(res,502,{error:error.message}));
+    fetch(api).then(r=>r.json().then(data=>({ok:r.ok,data}))).then(({ok,data})=>{ const items=(data.items||[]).filter(x=>x.id?.videoId).map(x=>({id:x.id.videoId,title:x.snippet.title,channelTitle:x.snippet.channelTitle})); if(ok){stats.youtubeCache[query.toLowerCase()]={at:Date.now(),items};recordSharedQuery(stats,query);saveStats();} json(res,ok?200:502,ok?{items,cached:false}:{error:data.error?.message||'YouTube API error'}); }).catch(error=>json(res,502,{error:error.message}));
     return;
   }
   const relativePath = pathname.replace(/^\/karaoke-player\/?/, '').replace(/^\/+/, '');
   const relative = !relativePath ? 'index.html' : relativePath;
-  const file = path.resolve(root, relative);
-  if (!file.startsWith(root)) { res.writeHead(403); return res.end('Forbidden'); }
+  if (!publicFiles.has(relative)) { res.writeHead(404); return res.end('Not found'); }
+  const file = path.join(root, relative);
   fs.stat(file,(err,stat)=>{ if(err || !stat.isFile()){res.writeHead(404);return res.end('Not found');} res.writeHead(200,{'Content-Type':types[path.extname(file).toLowerCase()]||'application/octet-stream'}); fs.createReadStream(file).pipe(res); });
 });
 
