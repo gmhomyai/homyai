@@ -25,7 +25,7 @@ function saveStats() { try { fs.writeFileSync(dataPath, JSON.stringify(stats, nu
 function json(res, code, data) { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(data)); }
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'};
 import { execFile, spawn } from 'node:child_process';
-const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','styles.css']);
+const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','button-highlight.js','styles.css']);
 const server = http.createServer(async(req,res)=>{
   let pathname;try{pathname=decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);}catch{return json(res,400,{error:'Bad request'});}
   try{if(await handleAccount(req,res,pathname))return;}catch{ return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'}); }

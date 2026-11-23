@@ -95,7 +95,7 @@ async function searchYouTube(query) { const response=await fetch(`/api/youtube-s
 let searchRevision=0;
 async function searchAll() {
  const revision=++searchRevision,query=$('searchInput').value.trim(),mode=$('searchMode').value;
- if(!query){renderResults([]);return;}
+ if(!query){renderResults();return;}
  const local=state.songs.filter(s=>(s.source==='local'||s.source==='server')&&`${s.title} ${s.meta} ${s.code}`.toLowerCase().includes(query.toLowerCase()));
  renderResults(mode==='youtube'?[]:local);
  if(mode==='local')return;
