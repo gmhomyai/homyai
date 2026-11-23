@@ -1,6 +1,6 @@
 // Cloudflare Quick Tunnel launcher for HOMYAI PLAYER.
-// Opens a temporary HTTPS link to the local server and posts it to a Discord webhook.
-// The link changes every time cloudflared restarts, so members get a fresh one automatically.
+// Opens a temporary HTTPS link to the local server and keeps one Discord message updated.
+// The link changes every time cloudflared restarts, so that same message is edited with the new link.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const configPath = path.join(root, 'online-config.json');
+const statePath = path.join(root, 'online-tunnel-state.json');
 const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, 'utf8')) : {};
 const webhook = String(config.discordWebhook || process.env.DISCORD_WEBHOOK_URL || '').trim();
 const port = Number(process.env.PORT || 8787);
@@ -24,21 +25,39 @@ if (!fs.existsSync(cloudflared)) {
   process.exit(1);
 }
 
-let announcedUrl = '';
+function readState() {
+  try { return JSON.parse(fs.readFileSync(statePath, 'utf8')); } catch { return {}; }
+}
+function saveState(state) {
+  try { fs.writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8'); } catch (error) { console.error(`Cannot save tunnel state: ${error.message}`); }
+}
+
+const state = readState();
 let currentChild = null;
 
 async function announce(url) {
-  if (announcedUrl === url) return;
-  announcedUrl = url;
   const link = `${url.replace(/\/+$/, '')}${publicPath}`;
-  const content = `🎵 HOMYAI PLAYER ออนไลน์แล้ว\n${link}\nลิงก์ชั่วคราว จะเปลี่ยนทุกครั้งที่รีสตาร์ท`;
+  const content = `🎵 HOMYAI PLAYER ออนไลน์แล้ว\n[HOMYAI PLAYER](${link})\nลิงก์ชั่วคราว จะเปลี่ยนทุกครั้งที่รีสตาร์ท`;
+  const body = JSON.stringify({ content });
+  const headers = { 'Content-Type': 'application/json' };
   try {
-    const response = await fetch(webhook, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content })
-    });
-    console.log(`[${new Date().toISOString()}] Discord ${response.status} -> ${link}`);
+    if (state.messageId) {
+      const edit = await fetch(`${webhook}/messages/${state.messageId}`, { method: 'PATCH', headers, body });
+      if (edit.ok || ![401, 403, 404].includes(edit.status)) {
+        console.log(`[${new Date().toISOString()}] Discord updated ${edit.status} -> ${link}`);
+        return;
+      }
+      console.warn(`[${new Date().toISOString()}] Discord edit failed (${edit.status}), creating a new message`);
+    }
+    const response = await fetch(`${webhook}?wait=true`, { method: 'POST', headers, body });
+    const data = await response.json().catch(() => null);
+    if (response.ok && data?.id) {
+      state.messageId = data.id;
+      saveState(state);
+      console.log(`[${new Date().toISOString()}] Discord created ${response.status} -> ${link}`);
+    } else {
+      console.error(`[${new Date().toISOString()}] Discord create failed ${response.status}: ${JSON.stringify(data)}`);
+    }
   } catch (error) {
     console.error(`[${new Date().toISOString()}] Discord notify failed: ${error.message}`);
   }
@@ -55,6 +74,7 @@ function run() {
     windowsHide: true
   });
   currentChild = child;
+  let announcedUrl = '';
   let buffered = '';
   const consume = (chunk) => {
     const text = stripAnsi(chunk.toString());
@@ -62,7 +82,10 @@ function run() {
     buffered = (buffered + text).slice(-8000);
     if (!announcedUrl) {
       const match = buffered.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
-      if (match) announce(match[0]);
+      if (match) {
+        announcedUrl = match[0];
+        announce(match[0]);
+      }
     }
   };
   child.stdout.on('data', consume);

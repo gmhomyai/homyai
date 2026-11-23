@@ -1,6 +1,7 @@
 ﻿youtube-config.json
 karaoke-data.json
 online-config.json
+online-tunnel-state.json
 *.apk
 *.aab
 runtime/
