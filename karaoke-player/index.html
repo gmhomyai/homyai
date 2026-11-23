@@ -60,7 +60,7 @@
           <div class="main-column">
             <section id="inlinePlayer" class="panel inline-player hidden">
           <div id="inlineStage" class="inline-stage"><span>เลือกเพลงเพื่อเริ่มเล่น</span></div>
-          <div class="inline-now"><div><p class="eyebrow">NOW PLAYING</p><strong id="inlineTitle">ยังไม่มีเพลง</strong><small id="inlineMeta"></small></div><div class="inline-actions"><label class="mixer-control">เสียง <input id="volumeControl" type="range" min="0" max="1" step=".01" value="1"></label><label class="mixer-control">บาลานซ์ <input id="balanceControl" type="range" min="-1" max="1" step=".01" value="0"></label><button id="vocalReduceBtn" class="button ghost">ลดเสียงร้อง</button><button id="inlineStopBtn" class="button ghost">หยุด</button></div></div>
+          <div class="inline-now"><div><p class="eyebrow">NOW PLAYING</p><strong id="inlineTitle">ยังไม่มีเพลง</strong><small id="inlineMeta"></small></div><div class="inline-actions"><label class="mixer-control">เสียง <input id="volumeControl" type="range" min="0" max="1" step=".01" value="1"></label><label class="mixer-control">บาลานซ์ <input id="balanceControl" type="range" min="-1" max="1" step=".01" value="0"></label><span id="normStatus" class="norm-status muted" title="ระดับเสียงที่ปรับให้เท่ากันต่อเพลง">ความดัง: —</span><div id="youtubeVolumeControls" class="yt-volume-controls hidden"><button id="ytVolDown" class="button ghost" type="button" title="ลดเสียงคลิปนี้">−</button><span id="ytVolValue">100%</span><button id="ytVolUp" class="button ghost" type="button" title="เพิ่มเสียงคลิปนี้">+</button><small>เสียงคลิปนี้ (จำไว้)</small></div><button id="vocalReduceBtn" class="button ghost">ลดเสียงร้อง</button><button id="inlineStopBtn" class="button ghost">หยุด</button></div></div>
         </section>
         <div class="search-panel panel">
           <div class="search-row">
@@ -122,6 +122,7 @@
   </template>
   <script src="button-highlight.js"></script>
   <script src="tempo.js"></script>
+  <script src="normalization.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

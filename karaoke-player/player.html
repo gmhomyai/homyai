@@ -13,12 +13,13 @@
     </div>
     <footer class="now-playing">
       <div><span class="eyebrow">NOW PLAYING</span><h2 id="nowTitle">ยังไม่มีเพลง</h2><p id="nowMeta">เปิดหน้าควบคุมเพื่อค้นหาและจัดคิวเพลง</p></div>
-      <div class="player-footer-actions"><button id="castHelpBtn" class="button ghost" type="button">ส่งจอไปทีวี</button><button id="remoteQrBtn" class="button ghost">แสดง QR รีโมท</button><div id="playerSource" class="source-badge">—</div></div>
+      <div class="player-footer-actions"><span id="normStatus" class="norm-status muted" title="ระดับเสียงที่ปรับให้เท่ากันต่อเพลง">ความดัง: —</span><div id="youtubeVolumeControls" class="yt-volume-controls hidden"><button id="ytVolDown" class="button ghost" type="button" title="ลดเสียงคลิปนี้">−</button><span id="ytVolValue">100%</span><button id="ytVolUp" class="button ghost" type="button" title="เพิ่มเสียงคลิปนี้">+</button><small>เสียงคลิปนี้ (จำไว้)</small></div><button id="castHelpBtn" class="button ghost" type="button">ส่งจอไปทีวี</button><button id="remoteQrBtn" class="button ghost">แสดง QR รีโมท</button><div id="playerSource" class="source-badge">—</div></div>
     </footer>
   </main>
   <div id="qrModal" class="qr-modal hidden"><div class="qr-card"><button id="closeQrBtn" class="qr-close">×</button><p class="eyebrow">SCAN TO CONTROL</p><h2>สแกนด้วยโทรศัพท์เพื่อใช้รีโมท</h2><img id="remoteQr" alt="QR สำหรับรีโมท"><p id="remoteUrl" class="muted"></p><small class="muted">ต้องอยู่ Wi‑Fi เดียวกัน</small></div></div>
   <div id="castHelpModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="castHelpTitle"><div class="modal-card cast-guide"><button id="closeCastHelp" class="modal-close" type="button" aria-label="ปิด">×</button><p class="eyebrow">TV DISPLAY</p><h2 id="castHelpTitle">ส่งจอไปทีวี</h2><p>ปุ่มนี้แสดงวิธีใช้งาน ยังไม่ได้เชื่อมต่อทีวีอัตโนมัติ</p><ol><li><b>Chromecast / Google TV:</b> เปิดหน้าจอที่ต้องการส่งใน Chrome แล้วใช้เมนู ⋮ → ส่ง / Cast → เลือกอุปกรณ์และแหล่งภาพ</li><li><b>Miracast:</b> บน Windows กด <b>Win + K</b> แล้วเลือกทีวีที่รองรับ</li></ol><p>ตรวจสอบว่าอุปกรณ์อยู่ในเครือข่ายที่เหมาะสม และเลือกแหล่งเสียงตามวิธีส่งภาพ เสียงและวิดีโอบางรายการอาจมีข้อจำกัด</p><p>ยังไม่ได้ทดสอบกับทีวีจริง</p></div></div>
   <script src="button-highlight.js"></script>
+  <script src="normalization.js"></script>
   <script src="player.js"></script>
 </body>
 </html>
