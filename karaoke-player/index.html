@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karaoke Player</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app-shell">
+    <header class="topbar">
+      <div>
+        <p class="eyebrow">LOCAL WI-FI KARAOKE</p>
+        <h1>Karaoke Player</h1>
+      </div>
+      <div class="top-actions">
+        <span id="connectionStatus" class="status-dot">พร้อมใช้งาน</span>
+        <select id="displayMode" class="display-mode" aria-label="โหมดจอ"><option value="separate">จอแยก</option><option value="combined">จอรวม</option></select>
+        <button id="mixerBtn" class="button ghost">มิกเซอร์ Input / Output</button>
+        <button id="remoteBtn" class="button ghost">รีโมตมือถือ / QR</button>
+        <button id="openPlayerBtn" class="button primary">เปิดจอเล่นเพลง</button>
+      </div>
+    </header>
+
+    <section id="controlScreen" class="control-layout screen-control">
+      <aside class="sidebar panel">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">LIBRARY</p>
+            <h2>คลังเพลง</h2>
+          </div>
+          <span id="localCount" class="count-badge">0</span>
+        </div>
+        <button id="chooseFolderBtn" class="button primary full">เลือกโฟลเดอร์เพลง</button>
+        <button id="chooseFilesBtn" class="button ghost full">เลือกไฟล์เพลง/วิดีโอ</button>
+        <button id="rescanBtn" class="button ghost full" disabled>สแกนเพลงใหม่</button>
+        <p id="folderLabel" class="muted">ยังไม่ได้เลือกโฟลเดอร์</p>
+        <div class="source-legend">
+          <span><i class="legend local"></i> LOCAL</span>
+          <span><i class="legend youtube"></i> YOUTUBE</span>
+        </div>
+        <a class="tool-link" href="setup.html" target="_blank" rel="noreferrer">🛠 เครื่องมือก่อนเริ่มใช้งาน ↗</a>
+        <div class="help-card">
+          <strong>โฟลเดอร์ที่แนะนำ</strong>
+          <code>eXtreme Karaoke VCD</code>
+          <small>โปรแกรมจะอ่านไฟล์เดิมแบบอ่านอย่างเดียว</small>
+        </div>
+        <details class="api-card">
+          <summary>ตั้งค่า YouTube API</summary>
+          <p>ใช้สำหรับค้นหา YouTube จากช่องค้นหาโดยตรง</p>
+          <a href="https://console.cloud.google.com/" target="_blank" rel="noreferrer">เปิด Google Cloud Console ↗</a>
+          <ol>
+            <li>สร้าง Project ใหม่</li>
+            <li>เปิด <b>YouTube Data API v3</b></li>
+            <li>ไปที่ Credentials</li>
+            <li>กด Create Credentials → API key</li>
+            <li>คัดลอกคีย์มาใส่ในคำสั่งด้านล่าง</li>
+          </ol>
+          <code class="api-command">$env:YOUTUBE_API_KEY="ใส่คีย์ที่นี่"</code>
+          <label class="api-input-label">หรือใส่คีย์ตรงนี้</label>
+          <div class="api-input-row"><input id="youtubeApiKeyInput" type="password" placeholder="วาง YouTube API Key"><button id="saveApiKeyBtn" class="button youtube-button">บันทึกและเปิดใช้</button></div>
+          <small id="apiKeyStatus">คีย์จะถูกเก็บไว้ในไฟล์ตั้งค่าของโปรแกรม ไม่แก้ไขโฟลเดอร์เพลง</small>
+        </details>
+      </aside>
+
+      <section class="workspace">
+        <section id="mixerPanel" class="panel mixer-panel hidden">
+          <div class="panel-heading"><div><p class="eyebrow">AUDIO MIXER</p><h2>มิกเซอร์อินพุต / เอาต์พุต</h2></div><button id="closeMixerBtn" class="text-button">ปิด</button></div>
+          <div class="mixer-grid">
+            <div class="mixer-channel"><p class="eyebrow">INPUT · MICROPHONE</p><label>ระดับไมค์ <input id="micVolume" type="range" min="0" max="1" step=".01" value="1"></label><label>ไมค์บาลานซ์ <input id="micBalance" type="range" min="-1" max="1" step=".01" value="0"></label><button id="micButton" class="button ghost">เปิดไมโครโฟน</button><small>Auto-tune/เอฟเฟกต์ไมค์จะเชื่อมในขั้นถัดไป</small></div>
+            <div class="mixer-channel"><p class="eyebrow">OUTPUT · MUSIC</p><label>Master Volume <input id="mixerMaster" type="range" min="0" max="1" step=".01" value="1"></label><label>Balance ซ้าย/ขวา <input id="mixerBalance" type="range" min="-1" max="1" step=".01" value="0"></label><label>Echo <input id="mixerEcho" type="range" min="0" max="1" step=".01" value="0"></label><small>เอาต์พุตเพลงในเครื่องรองรับการปรับเสียงผ่าน Web Audio</small></div>
+            <div class="mixer-channel eq-channel"><p class="eyebrow">EQUALIZER</p><label>ทุ้ม <input id="eqLow" type="range" min="-12" max="12" step="1" value="0"><output id="eqLowValue">0 dB</output></label><label>กลาง <input id="eqMid" type="range" min="-12" max="12" step="1" value="0"><output id="eqMidValue">0 dB</output></label><label>แหลม <input id="eqHigh" type="range" min="-12" max="12" step="1" value="0"><output id="eqHighValue">0 dB</output></label><select id="eqPreset"><option value="flat">แม่แบบ: Flat</option><option value="karaoke">แม่แบบ: Karaoke</option><option value="vocal">แม่แบบ: Vocal</option><option value="bass">แม่แบบ: Bass</option><option value="custom">กำหนดเอง</option></select><button id="saveEqBtn" class="button ghost">บันทึกแม่แบบ</button><small id="eqStatus">ปรับค่าแล้วมีผลกับเพลงในเครื่อง</small></div>
+            <div class="mixer-channel"><p class="eyebrow">MASTER</p><label>Master Output <input id="masterOutput" type="range" min="0" max="1" step=".01" value="1"></label><button id="muteAllBtn" class="button ghost">Mute ทั้งหมด</button><small>เพลง YouTube ปรับได้จำกัดตามข้อกำหนดของ YouTube</small></div>
+          </div>
+        </section>
+        <section id="inlinePlayer" class="panel inline-player hidden">
+          <div id="inlineStage" class="inline-stage"><span>เลือกเพลงเพื่อเริ่มเล่น</span></div>
+          <div class="inline-now"><div><p class="eyebrow">NOW PLAYING</p><strong id="inlineTitle">ยังไม่มีเพลง</strong><small id="inlineMeta"></small></div><div class="inline-actions"><label class="mixer-control">เสียง <input id="volumeControl" type="range" min="0" max="1" step=".01" value="1"></label><label class="mixer-control">บาลานซ์ <input id="balanceControl" type="range" min="-1" max="1" step=".01" value="0"></label><button id="vocalReduceBtn" class="button ghost">ลดเสียงร้อง</button><button id="inlineStopBtn" class="button ghost">หยุด</button></div></div>
+        </section>
+        <div class="search-panel panel">
+          <div class="search-row">
+            <label class="search-box">
+              <span>⌕</span>
+              <input id="searchInput" type="search" placeholder="ค้นหาชื่อเพลง ศิลปิน หรือรหัสเพลง..." autocomplete="off">
+            </label>
+            <select id="searchMode" aria-label="แหล่งค้นหา">
+              <option value="both">ค้นหาทั้งหมด</option>
+              <option value="local">ในเครื่องก่อน</option>
+              <option value="youtube">YouTube</option>
+            </select>
+            <button id="searchBtn" class="button primary">ค้นหา</button>
+          </div>
+        </div>
+
+        <div class="content-grid">
+          <section class="panel results-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">SEARCH RESULTS</p><h2>รายการเพลง</h2></div>
+              <span id="resultHint" class="muted">เลือกโฟลเดอร์เพื่อเริ่ม</span>
+            </div>
+            <div id="results" class="song-list empty-state">
+              <div class="empty-icon">♫</div>
+              <strong>ยังไม่มีรายการเพลง</strong>
+              <span>เลือกโฟลเดอร์ eXtreme Karaoke VCD เพื่อสแกนเพลง</span>
+            </div>
+          </section>
+
+          <section class="panel queue-panel">
+            <div class="panel-heading">
+              <div><p class="eyebrow">UP NEXT</p><h2>คิวเพลง</h2></div>
+              <div class="queue-tools"><label class="auto-toggle"><input id="autoPlayToggle" type="checkbox" checked> เล่นต่ออัตโนมัติ</label><button id="clearQueueBtn" class="text-button">ล้างคิว</button></div>
+            </div>
+            <div id="queue" class="song-list empty-state compact">
+              <span>ยังไม่มีเพลงในคิว</span>
+            </div>
+            <div class="mini-player">
+              <div class="mini-screen"><span id="miniSource" class="source-badge local">—</span><strong id="miniTitle">ยังไม่มีเพลง</strong><small id="miniMeta">เลือกเพลงเพื่อเริ่มเล่น</small></div>
+              <div class="mini-controls"><button id="prevBtn" title="เพลงก่อนหน้า">⏮</button><button id="pauseBtn" title="เล่น/หยุด">▶</button><button id="nextBtn" title="เพลงถัดไป">⏭</button><button id="skipBtn" title="ข้ามเพลง">ข้าม</button></div>
+            </div>
+            <div class="history-section">
+              <div class="panel-heading"><div><p class="eyebrow">PLAY HISTORY</p><h2>ประวัติรายการเล่น</h2></div><button id="clearHistoryBtn" class="text-button">ล้างประวัติ</button></div>
+              <div id="history" class="song-list empty-state compact"><span>ยังไม่มีประวัติการเล่น</span></div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </section>
+  </main>
+  <div id="remoteModal" class="modal hidden"><div class="modal-card"><button id="closeRemoteBtn" class="modal-close">×</button><p class="eyebrow">MOBILE REMOTE</p><h2>สแกนเพื่อเชื่อมต่อมือถือ</h2><img id="qrImage" class="qr-image" alt="QR สำหรับรีโมตมือถือ"><code id="remoteUrl"></code><p>มือถือและคอมพิวเตอร์ต้องอยู่ Wi‑Fi เดียวกัน</p></div></div>
+
+  <template id="songTemplate">
+    <article class="song-item">
+      <div class="song-main">
+        <span class="source-badge"></span>
+        <div class="song-copy"><strong class="song-title"></strong><span class="song-meta"></span></div>
+      </div>
+      <div class="song-actions"><button class="play-now">เล่น</button><button class="add-queue">+ คิว</button></div>
+    </article>
+  </template>
+  <script src="app.js"></script>
+</body>
+</html>

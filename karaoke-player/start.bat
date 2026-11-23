@@ -1,0 +1,12 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+where node >nul 2>&1
+if errorlevel 1 (
+  echo Node.js is required. Install it from https://nodejs.org/ and try again.
+  pause
+  exit /b 1
+)
+start "Karaoke Player Server" /min node server.mjs
+timeout /t 1 /nobreak >nul
+start "Karaoke Player" http://localhost:8787/karaoke-player/

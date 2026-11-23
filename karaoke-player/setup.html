@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>เครื่องมือก่อนเริ่มใช้งาน — Karaoke Player</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="setup-shell">
+    <header class="topbar"><div><p class="eyebrow">SETUP TOOLS</p><h1>เครื่องมือก่อนเริ่มใช้งาน</h1><p class="muted setup-intro">ติดตั้งตัวช่วยเพื่อให้เล่น MPG/AVI ได้กว้างขึ้น โดยไม่แก้ไขไฟล์เพลงต้นฉบับ</p></div><a class="button ghost" href="index.html">กลับหน้าหลัก</a></header>
+    <section class="setup-grid">
+      <article class="panel setup-card"><div class="tool-icon">🎞️</div><h2>FFmpeg</h2><p>ใช้แปลงไฟล์วิดีโอเป็น MP4 ชั่วคราวใน cache เพื่อให้เบราว์เซอร์เล่นได้</p><a class="button primary" href="https://ffmpeg.org/download.html" target="_blank" rel="noreferrer">ดาวน์โหลด FFmpeg ↗</a><button id="checkFfmpeg" class="button ghost">ตรวจสอบ FFmpeg</button><p id="ffmpegStatus" class="tool-status">ยังไม่ได้ตรวจสอบ</p><p class="muted">วางโฟลเดอร์ที่แตกไฟล์แล้วไว้ที่ <code>karaoke-player\tools\ffmpeg\</code></p></article>
+      <article class="panel setup-card"><div class="tool-icon">▶</div><h2>VLC Media Player</h2><p>ตัวเลือกสำรองสำหรับไฟล์ MPG/AVI ที่ codec ไม่เข้ากับเบราว์เซอร์</p><a class="button primary" href="https://www.videolan.org/vlc/" target="_blank" rel="noreferrer">ดาวน์โหลด VLC ↗</a><p class="tool-status">ติดตั้งจากเว็บไซต์ทางการเท่านั้น</p></article>
+      <article class="panel setup-card"><div class="tool-icon">🔄</div><h2>เซิร์ฟเวอร์โปรแกรม</h2><p>ใช้หลังติดตั้ง FFmpeg หรือเปลี่ยนการตั้งค่า เพื่อเริ่มเซิร์ฟเวอร์ใหม่</p><button id="restartServer" class="button primary">รีสตาร์ตเซิร์ฟเวอร์</button><p id="restartStatus" class="tool-status">หน้าต่าง PowerShell จะเริ่มทำงานต่อเอง</p></article>
+      <article class="panel setup-card wide"><div class="tool-icon">📋</div><h2>วิธีวาง FFmpeg แบบพกพา</h2><ol><li>แตกไฟล์ FFmpeg ที่ดาวน์โหลดมา</li><li>นำโฟลเดอร์ที่มี <code>bin\ffmpeg.exe</code> มาไว้ที่ <code>karaoke-player\tools\ffmpeg\</code></li><li>ตรวจให้มีไฟล์อยู่ที่ <code>karaoke-player\tools\ffmpeg\bin\ffmpeg.exe</code></li><li>กดปุ่มรีสตาร์ตเซิร์ฟเวอร์</li><li>กดตรวจสอบ FFmpeg อีกครั้ง</li></ol><p class="muted">ไม่ต้องเพิ่ม PATH และไม่ต้องติดตั้งลง Windows โปรแกรมจะใช้ FFmpeg ทำไฟล์ cache ชั่วคราวเท่านั้น ไฟล์ MPG/AVI ต้นฉบับจะไม่ถูกเปลี่ยนแปลง</p></article>
+    </section>
+  </main>
+  <script>document.getElementById('checkFfmpeg').addEventListener('click',async()=>{const e=document.getElementById('ffmpegStatus');e.textContent='กำลังตรวจสอบ...';try{const r=await fetch('/api/ffmpeg-status');const d=await r.json();e.textContent=d.available?'พบ FFmpeg พร้อมใช้งาน':'ยังไม่พบ FFmpeg ใน PATH';e.className='tool-status '+(d.available?'ok':'warn')}catch{e.textContent='ตรวจสอบไม่ได้ กรุณาเปิดผ่าน Local Server';e.className='tool-status warn'}});document.getElementById('restartServer').addEventListener('click',async()=>{const e=document.getElementById('restartStatus');e.textContent='กำลังรีสตาร์ต...';try{await fetch('/api/restart',{method:'POST'});e.textContent='เซิร์ฟเวอร์กำลังเริ่มใหม่ รอสักครู่แล้วรีเฟรชหน้านี้';}catch{e.textContent='เซิร์ฟเวอร์กำลังรีสตาร์ต กรุณารีเฟรชอีกครั้ง';}});</script>
+</body>
+</html>

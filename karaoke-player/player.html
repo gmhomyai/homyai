@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Karaoke Player — จอเล่นเพลง</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="player-page">
+  <main class="player-shell">
+    <div id="playerStage" class="player-stage">
+      <div class="player-placeholder"><div class="music-mark">♫</div><h1>พร้อมร้องเพลง</h1><p>เลือกเพลงจากหน้าควบคุมเพื่อเริ่มเล่น</p></div>
+    </div>
+    <footer class="now-playing">
+      <div><span class="eyebrow">NOW PLAYING</span><h2 id="nowTitle">ยังไม่มีเพลง</h2><p id="nowMeta">เปิดหน้าควบคุมเพื่อค้นหาและจัดคิวเพลง</p></div>
+      <div class="player-footer-actions"><button id="remoteQrBtn" class="button ghost">แสดง QR รีโมท</button><div id="playerSource" class="source-badge">—</div></div>
+    </footer>
+  </main>
+  <div id="qrModal" class="qr-modal hidden"><div class="qr-card"><button id="closeQrBtn" class="qr-close">×</button><p class="eyebrow">SCAN TO CONTROL</p><h2>สแกนด้วยโทรศัพท์เพื่อใช้รีโมท</h2><img id="remoteQr" alt="QR สำหรับรีโมท"><p id="remoteUrl" class="muted"></p><small class="muted">ต้องอยู่ Wi‑Fi เดียวกัน</small></div></div>
+  <script src="player.js"></script>
+</body>
+</html>

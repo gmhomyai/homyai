@@ -1,17 +1,18 @@
-# Web Multiplayer Project
+﻿# Karaoke Project
 
-Original browser-based multiplayer game project to play with friends, inspired by Warcraft III custom map mechanics (not its copyrighted assets).
+ระบบ Karaoke แบบเว็บ Local/Remote และ Android APK
 
-## Current status
-Planning phase. No game type, database, stack, or hosting has been finalized.
+## เว็บ
 
-## Working with AI tools
-Read `AGENTS.md` and `docs/PROJECT_STATUS.md` first. Repository documents are the shared source of truth across ChatGPT, OpenCode, and other assistants.
+    cd karaoke-player
+    node server.mjs
 
-## Goals
-- Multiplayer web game playable with friends
-- Low initial operating cost; scalable later
-- Original art, names, maps, and gameplay presentation
-- Future shared login/SSO with a separate AI Studio application (not part of the initial MVP)
+เปิด http://localhost:8787/karaoke-player/
 
-Do not commit credentials, `.env` files, or API keys.
+ตั้งค่า YouTube API ผ่านหน้าเว็บหรือ environment variable YOUTUBE_API_KEY
+
+## Android
+
+เปิดโฟลเดอร์ android-karaoke ใน Android Studio แล้ว Build APK
+
+ไฟล์ลับและ API Key ไม่เก็บใน Repository นี้
