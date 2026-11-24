@@ -4,6 +4,7 @@ online-config.json
 online-tunnel-state.json
 karaoke-player/server.log
 karaoke-player/server.err.log
+karaoke-player/tools/convert-report-*.json
 *.apk
 *.aab
 runtime/
