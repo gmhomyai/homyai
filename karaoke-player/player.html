@@ -11,6 +11,16 @@
     <div id="playerStage" class="player-stage">
       <div class="player-placeholder"><div class="music-mark">♫</div><h1>พร้อมร้องเพลง</h1><p>เลือกเพลงจากหน้าควบคุมเพื่อเริ่มเล่น</p></div>
     </div>
+    <aside id="upNextPanel" class="up-next-panel hidden" aria-label="รายการเพลงต่อไป">
+      <div class="up-next-heading">
+        <div><span class="eyebrow">UP NEXT</span><h2>รายการเพลงต่อไป</h2></div>
+        <span id="upNextCount" class="count-badge">0</span>
+        <button id="upNextToggle" class="up-next-toggle" type="button" aria-expanded="true" title="ย่อ/ขยายรายการ">−</button>
+      </div>
+      <ol id="upNextList" class="up-next-list"></ol>
+      <p id="upNextMore" class="up-next-more muted hidden"></p>
+      <p id="upNextEmpty" class="up-next-empty muted">ยังไม่มีเพลงในคิว</p>
+    </aside>
     <footer class="now-playing">
       <div><span class="eyebrow">NOW PLAYING</span><h2 id="nowTitle">ยังไม่มีเพลง</h2><p id="nowMeta">เปิดหน้าควบคุมเพื่อค้นหาและจัดคิวเพลง</p></div>
       <div class="player-footer-actions"><a class="button discord-link" href="https://discord.gg/8XVtpqNYt" target="_blank" rel="noreferrer" title="เข้ากลุ่ม Discord">💬 Discord ↗</a><span id="normStatus" class="norm-status muted" title="ระดับเสียงที่ปรับให้เท่ากันต่อเพลง">ความดัง: —</span><div id="youtubeVolumeControls" class="yt-volume-controls hidden"><button id="ytVolDown" class="button ghost" type="button" title="ลดเสียงคลิปนี้">−</button><span id="ytVolValue">100%</span><button id="ytVolUp" class="button ghost" type="button" title="เพิ่มเสียงคลิปนี้">+</button><small>เสียงคลิปนี้ (จำไว้)</small></div><button id="castHelpBtn" class="button ghost" type="button">ส่งจอไปทีวี</button><button id="remoteQrBtn" class="button ghost">แสดง QR รีโมท</button><div id="playerSource" class="source-badge">—</div></div>
