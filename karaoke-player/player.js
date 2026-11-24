@@ -105,7 +105,12 @@ const upNextCount = $('upNextCount');
 const upNextMore = $('upNextMore');
 const upNextEmpty = $('upNextEmpty');
 const upNextToggle = $('upNextToggle');
+const nextOverlay = $('nextSongOverlay');
+const nextTitle = $('nextSongTitle');
+const nextMeta = $('nextSongMeta');
+const nextThumb = $('nextSongThumb');
 const upNextPlaceholder = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="60"><rect width="96" height="60" fill="#273451"/><text x="48" y="36" text-anchor="middle" fill="#a6b4ff" font-size="24">♪</text></svg>');
+function upNextThumbSrc(song) { const id = song?.source === 'youtube' ? youtubeId(song.url) : null; return id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : upNextPlaceholder; }
 const UP_NEXT_LIMIT = 10;
 let upNextSignature = '';
 let upNextCollapsed = localStorage.getItem('karaoke-up-next-collapsed') === '1';
@@ -124,9 +129,17 @@ function renderUpNext(queue, currentId) {
   if (!upNextPanel || !upNextList) return;
   const upcoming = (queue || []).filter(song => song && song.id && song.id !== currentId);
   const items = upcoming.slice(0, UP_NEXT_LIMIT);
-  const signature = `${currentId || ''}|${upcoming.map(song => song.id).join(',')}`;
+  const signature = `${currentId || ''}|${upcoming.map(song => song.id).join(',')}|${upcoming[0]?.title || ''}|${upcoming[0]?.meta || ''}`;
   if (signature === upNextSignature) return;
   upNextSignature = signature;
+  const next = upcoming[0] || null;
+  if (!next) nextOverlay?.classList.add('hidden');
+  else {
+    nextOverlay?.classList.remove('hidden');
+    if (nextTitle) nextTitle.textContent = next.title || 'ไม่ทราบชื่อเพลง';
+    if (nextMeta) nextMeta.textContent = `${next.meta || (next.source || 'local').toUpperCase()}${upcoming.length > 1 ? ` · +อีก ${upcoming.length - 1} เพลง` : ''}`;
+    if (nextThumb) nextThumb.src = upNextThumbSrc(next);
+  }
   upNextCount.textContent = String(upcoming.length);
   upNextPanel.classList.toggle('hidden', upcoming.length === 0);
   upNextEmpty.hidden = upcoming.length > 0;
@@ -137,8 +150,7 @@ function renderUpNext(queue, currentId) {
     const row = document.createElement('li'); row.className = 'up-next-item';
     const rank = document.createElement('span'); rank.className = 'up-next-rank'; rank.textContent = String(index + 1);
     const thumb = document.createElement('img'); thumb.className = 'up-next-thumb'; thumb.alt = ''; thumb.loading = 'lazy';
-    const youtubeVideo = song.source === 'youtube' ? youtubeId(song.url) : null;
-    thumb.src = youtubeVideo ? `https://img.youtube.com/vi/${youtubeVideo}/mqdefault.jpg` : upNextPlaceholder;
+    thumb.src = upNextThumbSrc(song);
     const copy = document.createElement('div'); copy.className = 'up-next-copy';
     const badges = document.createElement('div'); badges.className = 'up-next-badges';
     const badge = document.createElement('span'); badge.className = `source-badge ${song.source === 'youtube' ? 'youtube' : 'local'}`; badge.textContent = (song.source || 'local').toUpperCase(); badges.append(badge);
