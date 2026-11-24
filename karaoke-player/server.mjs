@@ -7,6 +7,7 @@ import {handleAccount,authenticatedUser,rejectUnsafeMutation,publicUser,usePoint
 import {createLibrary} from './server-library.mjs';
 import {handlePlaylists} from '../karaoke-auth/playlists.mjs';
 import {handleAdmin,applySongOverrides} from '../karaoke-auth/admin.mjs';
+import {handleConvert} from './convert-jobs.mjs';
 import {recordSharedQuery} from './shared-search.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -37,7 +38,7 @@ const server = http.createServer(async(req,res)=>{
   let user;try{user=await authenticatedUser(req);}catch{return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'});}
   if(!user){if(req.method==='GET'&&!pathname.startsWith('/api/')){res.writeHead(303,{'Location':'/account','Cache-Control':'no-store'});return res.end();}return json(res,401,{error:'กรุณาเข้าสู่ระบบ'});}
   if(rejectUnsafeMutation(req,res))return;
-  if(['/api/youtube-key','/api/restart'].includes(pathname)&&user.role!=='admin')return json(res,403,{error:'เฉพาะผู้ดูแลระบบ'});
+  if(['/api/youtube-key','/api/restart','/api/convert/info','/api/convert/start','/api/convert/status','/api/convert/open'].includes(pathname)&&user.role!=='admin')return json(res,403,{error:'เฉพาะผู้ดูแลระบบ'});
   if(pathname==='/api/session'&&req.method==='GET')return json(res,200,{user:publicUser(user)});
   if(pathname==='/api/visits'&&req.method==='GET'){try{return json(res,200,await getVisitStats());}catch{return json(res,200,{today:0,total:0});}}
   if(pathname==='/api/points/use'&&req.method==='POST'){
@@ -59,6 +60,7 @@ const server = http.createServer(async(req,res)=>{
    fs.stat(file,(err,stat)=>{if(err||!stat.isFile()){res.writeHead(404);return res.end('Not found');}res.writeHead(200,{'Content-Type':types[path.extname(file).toLowerCase()]||'application/octet-stream','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});fs.createReadStream(file).pipe(res);});
    return;
   }
+  if(await handleConvert(req,res,pathname,user))return;
   if(await handlePlaylists(req,res,pathname,user,library))return;
   if(await library.handle(req,res,pathname))return;
   if (pathname === '/api/remote/state' && req.method === 'GET') { res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify(remoteState)); }

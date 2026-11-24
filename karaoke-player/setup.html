@@ -11,6 +11,7 @@
     <section class="setup-grid">
       <article class="panel setup-card wide"><div class="tool-icon">▶️</div><h2>ตั้งค่า YouTube API</h2><p>ใช้สำหรับค้นหา YouTube จากช่องค้นหาโดยตรง · เฉพาะผู้ดูแลระบบเท่านั้นที่บันทึกคีย์ได้</p><a class="button ghost" href="https://console.cloud.google.com/" target="_blank" rel="noreferrer">เปิด Google Cloud Console ↗</a><ol><li>สร้าง Project ใหม่</li><li>เปิด YouTube Data API v3</li><li>ไปที่ Credentials แล้วเลือก Create Credentials → API key</li><li>นำคีย์มาใส่ด้านล่าง หรือกำหนด environment variable <code>YOUTUBE_API_KEY</code></li></ol><label class="api-input-label" for="youtubeApiKeyInput">YouTube API Key</label><div class="api-input-row"><input id="youtubeApiKeyInput" type="password" autocomplete="off" placeholder="วาง YouTube API Key"><button id="saveApiKeyBtn" class="button youtube-button" type="button">บันทึกและเปิดใช้</button></div><small id="apiKeyStatus" class="muted" role="status">คีย์จะถูกเก็บไว้ในไฟล์ตั้งค่าของโปรแกรม ไม่แก้ไขโฟลเดอร์เพลง</small></article>
       <article class="panel setup-card"><div class="tool-icon">🎞️</div><h2>FFmpeg</h2><p>ใช้แปลงไฟล์วิดีโอเป็น MP4 ชั่วคราวใน cache เพื่อให้เบราว์เซอร์เล่นได้</p><a class="button primary" href="https://ffmpeg.org/download.html" target="_blank" rel="noreferrer">ดาวน์โหลด FFmpeg ↗</a><button id="checkFfmpeg" class="button ghost">ตรวจสอบ FFmpeg</button><p id="ffmpegStatus" class="tool-status">ยังไม่ได้ตรวจสอบ</p><p class="muted">วางโฟลเดอร์ที่แตกไฟล์แล้วไว้ที่ <code>karaoke-player\tools\ffmpeg\</code></p></article>
+      <article class="panel setup-card wide" id="convertCard"><div class="tool-icon">🎬</div><h2>แปลงไฟล์เป็น MP4</h2><p>รันโปรแกรมแปลงบนเครื่องเซิร์ฟเวอร์ รองรับหลายไฟล์/ทั้งโฟลเดอร์แบบย่อย (recursive) · เฉพาะผู้ดูแลระบบ</p><label class="api-input-label" for="convertSourceInput">โฟลเดอร์ต้นทาง (path บนเครื่องเซิร์ฟเวอร์)</label><div class="api-input-row"><input id="convertSourceInput" type="text" autocomplete="off" placeholder="เช่น G:\KaraokeData\Songs"><button id="convertUseLibraryBtn" class="button ghost" type="button">ใช้คลังหลัก</button></div><label class="api-input-label" for="convertOutputInput">โฟลเดอร์ปลายทาง (เว้นไว้ = เขียนข้าง ๆ ต้นทาง)</label><div class="api-input-row"><input id="convertOutputInput" type="text" autocomplete="off" placeholder="เช่น D:\Songs_MP4"></div><label class="api-input-label" for="convertJobsInput">แปลงพร้อมกัน (jobs)</label><div class="api-input-row"><input id="convertJobsInput" type="number" min="1" max="8" value="2"></div><div class="convert-checks"><label><input id="convertReplace" type="checkbox"> ลบต้นฉบับหลังแปลงสำเร็จ</label><label><input id="convertForce" type="checkbox"> เขียนทับ MP4 ที่มีอยู่แล้ว</label></div><div class="convert-actions"><button id="startConvertBtn" class="button primary" type="button">เริ่มแปลง</button><button id="openConverterBtn" class="button ghost" type="button">เปิดโปรแกรมแบบลากไฟล์</button><button id="openToolsBtn" class="button ghost" type="button">เปิดโฟลเดอร์โปรแกรม</button></div><p id="convertStatus" class="tool-status" role="status">กำลังอ่านข้อมูล...</p><div class="convert-progress"><span id="convertProgressBar"></span></div><pre id="convertLog" class="convert-log">ยังไม่มีบันทึก</pre><p class="muted">ถ้าต้นทางเป็นคลังที่เซิร์ฟเวอร์กำลังใช้ ระบบจะหยุด server → แปลง → ย้ายการอ้างอิงในเพลย์ลิสต์/สถิติ → restart อัตโนมัติ (session และคิวที่ค้างจะหลุด ต้องล็อกอินใหม่) ค่าเริ่มต้นไม่ลบต้นฉบับ</p></article>
       <article class="panel setup-card"><div class="tool-icon">▶</div><h2>VLC Media Player</h2><p>ตัวเลือกสำรองสำหรับไฟล์ MPG/AVI ที่ codec ไม่เข้ากับเบราว์เซอร์</p><a class="button primary" href="https://www.videolan.org/vlc/" target="_blank" rel="noreferrer">ดาวน์โหลด VLC ↗</a><p class="tool-status">ติดตั้งจากเว็บไซต์ทางการเท่านั้น</p></article>
       <article class="panel setup-card"><div class="tool-icon">🔄</div><h2>เซิร์ฟเวอร์โปรแกรม</h2><p>ใช้หลังติดตั้ง FFmpeg หรือเปลี่ยนการตั้งค่า เพื่อเริ่มเซิร์ฟเวอร์ใหม่</p><button id="restartServer" class="button primary">รีสตาร์ตเซิร์ฟเวอร์</button><p id="restartStatus" class="tool-status">หน้าต่าง PowerShell จะเริ่มทำงานต่อเอง</p></article>
       <article class="panel setup-card wide"><div class="tool-icon">📋</div><h2>วิธีวาง FFmpeg แบบพกพา</h2><ol><li>แตกไฟล์ FFmpeg ที่ดาวน์โหลดมา</li><li>นำโฟลเดอร์ที่มี <code>bin\ffmpeg.exe</code> มาไว้ที่ <code>karaoke-player\tools\ffmpeg\</code></li><li>ตรวจให้มีไฟล์อยู่ที่ <code>karaoke-player\tools\ffmpeg\bin\ffmpeg.exe</code></li><li>กดปุ่มรีสตาร์ตเซิร์ฟเวอร์</li><li>กดตรวจสอบ FFmpeg อีกครั้ง</li></ol><p class="muted">ไม่ต้องเพิ่ม PATH และไม่ต้องติดตั้งลง Windows โปรแกรมจะใช้ FFmpeg ทำไฟล์ cache ชั่วคราวเท่านั้น ไฟล์ MPG/AVI ต้นฉบับจะไม่ถูกเปลี่ยนแปลง</p></article>
@@ -18,6 +19,83 @@
   </main>
   <script src="button-highlight.js"></script>
   <script>document.getElementById('checkFfmpeg').addEventListener('click',async()=>{const e=document.getElementById('ffmpegStatus');e.textContent='กำลังตรวจสอบ...';try{const r=await fetch('/api/ffmpeg-status');const d=await r.json();e.textContent=d.available?'พบ FFmpeg พร้อมใช้งาน':'ยังไม่พบ FFmpeg ใน PATH';e.className='tool-status '+(d.available?'ok':'warn')}catch{e.textContent='ตรวจสอบไม่ได้ กรุณาเปิดผ่าน Local Server';e.className='tool-status warn'}});document.getElementById('restartServer').addEventListener('click',async()=>{const e=document.getElementById('restartStatus');e.textContent='กำลังรีสตาร์ต...';try{await fetch('/api/restart',{method:'POST'});e.textContent='เซิร์ฟเวอร์กำลังเริ่มใหม่ รอสักครู่แล้วรีเฟรชหน้านี้';}catch{e.textContent='เซิร์ฟเวอร์กำลังรีสตาร์ต กรุณารีเฟรชอีกครั้ง';}});</script>
+  <script>
+  (() => {
+    const $ = id => document.getElementById(id);
+    const status = $('convertStatus'), log = $('convertLog'), bar = $('convertProgressBar'), start = $('startConvertBtn');
+    let pollTimer = null, libraryRoot = '';
+    const labels = {queued:'รอเริ่มงาน', preparing:'เตรียมงาน', running:'กำลังแปลง', done:'เสร็จแล้ว', failed:'ล้มเหลว'};
+    const sameFolder = (a, b) => !!a && !!b && a.replace(/\//g, '\\').toLowerCase() === b.replace(/\//g, '\\').toLowerCase();
+    function setStatus(text, cls = '') { status.textContent = text; status.className = 'tool-status ' + cls; }
+    function render(job) {
+      if (!job) return;
+      const progress = job.progress ? ` (${job.progress})` : '';
+      setStatus(`${labels[job.state] || job.state}${progress}${job.error ? ' · ' + job.error : ''}`, job.state === 'failed' ? 'warn' : job.state === 'done' ? 'ok' : '');
+      const match = /^(\d+)\/(\d+)$/.exec(job.progress || '');
+      bar.style.width = match && Number(match[2]) ? `${Math.min(100, Math.round(Number(match[1]) / Number(match[2]) * 100))}%` : (job.state === 'done' ? '100%' : '0%');
+      log.textContent = (job.log || []).slice(-30).join('\n') || 'ยังไม่มีบันทึก';
+      log.scrollTop = log.scrollHeight;
+    }
+    function poll(id) {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        try {
+          const response = await fetch('/api/convert/status?id=' + encodeURIComponent(id));
+          if (response.status === 401) { clearInterval(pollTimer); setStatus('เซิร์ฟเวอร์รีสตาร์ตแล้ว กรุณาล็อกอินใหม่แล้วกลับมาหน้านี้เพื่อดูผลลัพธ์', 'warn'); return; }
+          const data = await response.json();
+          if (data.job) render(data.job);
+          if (data.job && ['done', 'failed'].includes(data.job.state)) { clearInterval(pollTimer); start.disabled = false; }
+        } catch { setStatus('กำลังรอเซิร์ฟเวอร์กลับมา...', 'warn'); }
+      }, 2500);
+    }
+    async function loadInfo() {
+      try {
+        const response = await fetch('/api/convert/info');
+        if (response.status === 403) { setStatus('เฉพาะผู้ดูแลระบบจึงใช้เครื่องมือนี้ได้', 'warn'); start.disabled = true; return; }
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        const info = await response.json();
+        libraryRoot = info.libraryRoot || '';
+        if (!$('convertSourceInput').value) $('convertSourceInput').value = libraryRoot;
+        if (!info.ffmpegReady) setStatus('ยังไม่พบ FFmpeg ใน tools\\ffmpeg\\bin กรุณาติดตั้งก่อน', 'warn');
+        if (info.active) { render(info.active); if (['queued', 'preparing', 'running'].includes(info.active.state)) { start.disabled = true; poll(info.active.id); } }
+        else if (info.ffmpegReady) setStatus('พร้อมใช้งาน', 'ok');
+      } catch (error) { setStatus('อ่านข้อมูลเครื่องมือไม่ได้: ' + error.message, 'warn'); }
+    }
+    $('convertUseLibraryBtn').addEventListener('click', () => { $('convertSourceInput').value = libraryRoot; });
+    start.addEventListener('click', async () => {
+      const payload = {
+        source: $('convertSourceInput').value.trim(),
+        output: $('convertOutputInput').value.trim(),
+        jobs: Number($('convertJobsInput').value) || 2,
+        replace: $('convertReplace').checked,
+        force: $('convertForce').checked
+      };
+      if (!payload.source) { setStatus('กรุณาระบุโฟลเดอร์ต้นทาง', 'warn'); return; }
+      let message = 'เริ่มแปลงไฟล์ในโฟลเดอร์นี้หรือไม่?\n' + payload.source;
+      if (payload.replace) message += '\n\n⚠️ จะลบต้นฉบับหลังแปลงสำเร็จทุกไฟล์!';
+      if (sameFolder(payload.source, libraryRoot)) message += '\n\n⚠️ นี่คือคลังที่เซิร์ฟเวอร์ใช้อยู่ ระบบจะหยุด server → แปลง → ย้าย token → restart อัตโนมัติ (ต้องล็อกอินใหม่)';
+      if (!confirm(message)) return;
+      start.disabled = true;
+      setStatus('กำลังเริ่มงานแปลง...');
+      try {
+        const response = await fetch('/api/convert/start', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'HTTP ' + response.status);
+        setStatus('เริ่มงานแล้ว ' + data.id + (data.insideLibrary ? ' (จะ restart เซิร์ฟเวอร์หลังแปลง)' : ''));
+        poll(data.id);
+      } catch (error) { setStatus('เริ่มไม่ได้: ' + error.message, 'warn'); start.disabled = false; }
+    });
+    async function openTool(launch) {
+      try {
+        await fetch('/api/convert/open', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({launch})});
+        setStatus(launch ? 'เปิดโปรแกรมแปลงบนเครื่องเซิร์ฟเวอร์แล้ว' : 'เปิดโฟลเดอร์โปรแกรมแล้ว', 'ok');
+      } catch (error) { setStatus('เปิดไม่ได้: ' + error.message, 'warn'); }
+    }
+    $('openConverterBtn').addEventListener('click', () => openTool(true));
+    $('openToolsBtn').addEventListener('click', () => openTool(false));
+    loadInfo();
+  })();
+  </script>
   <script>
   document.getElementById('saveApiKeyBtn').addEventListener('click',async()=>{
     const input=document.getElementById('youtubeApiKeyInput'),button=document.getElementById('saveApiKeyBtn'),status=document.getElementById('apiKeyStatus'),key=input.value.trim();
