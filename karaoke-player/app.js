@@ -3,12 +3,12 @@ const state = { songs: [], queue: [], history: [], folderName: '', user: null };
 let resultItems=[],resultPage=0,playlistItems=[],playlistPage=0;
 let autoPlayNext = localStorage.getItem('karaoke-auto-next') !== 'false';
 let displayMode = 'combined';
-let remoteSeq=0,serverLibraryStatus='loading';
+let remoteSeq=0,serverLibraryStatus='loading',playRequestSeq=0;
 let outputAudio={media:null,context:null,gain:null,panner:null,source:null,low:null,mid:null,high:null,normGain:null,analyser:null,stopLoudness:null,vocals:false};
 let youtubeVolumeCleanup=null;
 let audioSettings=null,eqControls=null;
 const audioApi=globalThis.KaraokeAudioSettings||null;
-function normStatus(text){const el=$('normStatus');if(el)el.textContent=`ความดัง: ${text}`;}
+function normStatus(text){const el=$('normStatus');if(el)el.textContent=/^(กำลังแปลง|แปลงเสร็จ|แปลงไฟล์)/.test(String(text))?text:`ความดัง: ${text}`;}
 function applyAudioSettingsToOutput(){
   if(!audioApi)return null;
   const settings=audioApi.normalize(audioSettings||audioApi.load());
@@ -25,6 +25,24 @@ function pushKeyToYouTubeFrame(frame) {
   const rate=audioApi.keyToYouTubeRate((audioSettings||audioApi.load()).key);
   const send=()=>{ if(frame.isConnected!==false) normalizer.youtubeCommand(frame,'setPlaybackRate',[rate]); };
   send(); [300,1000,2000].forEach(delay=>setTimeout(send,delay));
+}
+async function ensurePlayable(song, onProgress) {
+  const name=song?.fileName||'';
+  if(song?.source!=='server'||!/\.(mpg|mpeg|avi)$/i.test(name))return song?.url;
+  const token=String(song.id||'').slice('server:'.length);
+  if(!/^[A-Za-z0-9_-]{1,2048}$/.test(token))return song.url;
+  for(let attempt=0;attempt<900;attempt++){
+    try{
+      const response=await fetch(`/api/library/transcode/${encodeURIComponent(token)}`,{cache:'no-store'});
+      if(!response.ok)throw new Error('ตรวจสถานะการแปลงไม่ได้');
+      const data=await response.json();
+      onProgress?.(data);
+      if(data.state==='done')return song.url;
+      if(data.state==='error')throw new Error(data.message||'แปลงไฟล์เป็น MP4 ไม่สำเร็จ');
+    }catch(error){ if(attempt>=3)throw error; }
+    await new Promise(resolve=>setTimeout(resolve,1000));
+  }
+  throw new Error('แปลงไฟล์เป็น MP4 นานเกินไป กรุณาลองใหม่');
 }
 function setupOutputAudio(media,song) {
   if(outputAudio.media===media)return;
@@ -108,7 +126,8 @@ function attachThumbnail(song, image) {
   image.alt=''; image.loading='lazy'; image.classList.add('song-thumb'); image.src=thumbPlaceholder;
   if (song.source === 'youtube') { const id=youtubeVideoId(song.url); image.src=id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : thumbPlaceholder; return; }
   if (!song.url || !/\.(mpg|mpeg|avi|mp4|m4v|webm)$/i.test(song.fileName||song.code||'')) return;
-  let started=false;
+  const needsTranscode=song.source==='server'&&/\.(mpg|mpeg|avi)$/i.test(song.fileName||song.code||'');
+  let started=false,checking=false;
   const capture=()=>{
     if(started)return; started=true;
     const video=document.createElement('video'); video.muted=true; video.preload='metadata'; video.src=song.url;
@@ -120,12 +139,23 @@ function attachThumbnail(song, image) {
     video.addEventListener('seeked',done,{once:true}); video.addEventListener('error',failed,{once:true});
     setTimeout(()=>{ if(video.readyState>=2)done(); else failed(); },4000);
   };
+  // Never start a transcode just to draw a thumbnail: only use an existing cache.
+  const begin=needsTranscode?(async()=>{
+    if(started||checking)return; checking=true;
+    try{
+      const token=String(song.id||'').slice('server:'.length);
+      const response=await fetch(`/api/library/transcode/${encodeURIComponent(token)}?check=1`,{cache:'no-store'});
+      if(!response.ok)return;
+      const data=await response.json();
+      if(data.state==='done')capture();
+    }catch{}
+  }):capture;
   if ('IntersectionObserver' in window) {
-    const timer=setTimeout(()=>{ if(!started)capture(); },1200);
-    const observer=new IntersectionObserver(entries=>{ if(entries.some(e=>e.isIntersecting)){clearTimeout(timer);observer.disconnect();thumbObservers.delete(image);capture();} },{rootMargin:'600px 0px'});
+    const timer=setTimeout(()=>{ if(!started)begin(); },1200);
+    const observer=new IntersectionObserver(entries=>{ if(entries.some(e=>e.isIntersecting)){clearTimeout(timer);observer.disconnect();thumbObservers.delete(image);begin();} },{rootMargin:'600px 0px'});
     const previous=thumbObservers.get(image); if(previous)previous.disconnect();
     thumbObservers.set(image,observer); observer.observe(image);
-  } else capture();
+  } else begin();
 }
 
 function serverFolder(song) {
@@ -183,7 +213,23 @@ function openPlayerWindow() { if(!playerWindow || playerWindow.closed){playerWin
 function switchToSeparate(){const opened=openPlayerWindow();if(!opened){alert('กรุณาอนุญาตหน้าต่างป๊อปอัปเพื่อเปิดจอเล่นเพลง');return;}displayMode='separate';$('inlineStage').replaceChildren();applyDisplayMode();}
 function watchPlayerWindow(){if(displayMode==='separate'&&playerWindow&&playerWindow.closed){playerWindow=null;displayMode='combined';applyDisplayMode();if(currentSong)playInline(currentSong);}}
 async function playSong(song, charge=false) { if(charge&&!(await spendPoints('play')))return; addToQueue(song,false); updateMini(song); const shared=publicSong(song); localStorage.setItem('karaoke-current',JSON.stringify(shared)); if(displayMode==='combined') playInline(song); else openPlayerWindow(); send({type:'play', song:shared});if(['server','youtube'].includes(song.source))fetch('/api/stats/play',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({song:shared})}).then(r=>{if(r.ok){loadPopularSidebar();if($('playlistSelect').value==='popular')loadPlaylistSongs();}}).catch(()=>{}); }
-function playInline(song) { currentSong=song; const stage=$('inlineStage'); $('inlinePlayer').classList.remove('hidden'); $('inlineTitle').textContent=song.title||'ไม่ทราบชื่อเพลง'; $('inlineMeta').textContent=song.meta||''; youtubeVolumeCleanup?.(); youtubeVolumeCleanup=null; const normalizer=globalThis.KaraokeNormalization; $('youtubeVolumeControls').classList.toggle('hidden',song.source!=='youtube'); if(song.source!=='youtube')normStatus('รอการเล่น...'); stage.innerHTML=''; if(song.source==='youtube'){ const id=youtubeVideoId(song.url); if(!id){stage.textContent='ลิงก์ YouTube ไม่ถูกต้อง';return;} const frame=document.createElement('iframe'); frame.allow='autoplay; encrypted-media; picture-in-picture'; frame.allowFullscreen=true; frame.src=normalizer?.youtubeEmbedSrc(id)||`https://www.youtube.com/embed/${id}?autoplay=1&enablejsapi=1`; stage.appendChild(frame); youtubeVolumeCleanup=normalizer?.attachYouTubeVolume(frame,id)||null; pushKeyToYouTubeFrame(frame); $('ytVolValue').textContent=`${normalizer?.getYouTubeVolume(id)??100}%`; normStatus('ปรับเองต่อคลิป'); return; } const audioOnly=/\.(mp3|mid|midi)$/i.test(song.fileName||song.code||''); if(audioOnly){ const visual=document.createElement('div'); visual.className='audio-visual'; visual.innerHTML=`<div class="audio-glow"></div><div class="audio-note">♫</div><strong>${escapeText(song.title||'เพลงไม่มีภาพ')}</strong><small>${escapeText(song.artist||'Karaoke Audio')}</small><div class="equalizer">${Array.from({length:18},()=>'<i></i>').join('')}</div><div class="lyrics-placeholder">เนื้อเพลงจะแสดงตรงนี้เมื่ออ่านข้อมูล LyrHdr/NCN ได้</div>`; const media=document.createElement('audio'); media.controls=true; media.autoplay=true; media.src=song.url||''; media.addEventListener('error',()=>{visual.querySelector('.lyrics-placeholder').textContent='เบราว์เซอร์เล่นไฟล์เสียงนี้ไม่ได้';}); visual.appendChild(media); stage.appendChild(visual); media.play().catch(()=>{}); return; } const media=document.createElement('video'); media.controls=true; media.autoplay=true; media.src=song.url||''; media.addEventListener('error',()=>{stage.innerHTML='<span>เบราว์เซอร์เล่นไฟล์นี้ไม่ได้ ลองใช้ VLC/mpv สำหรับ MPG/AVI</span>';}); stage.appendChild(media); media.play().catch(()=>{}); }
+async function playInline(song) { const playSeq=++playRequestSeq; currentSong=song; const stage=$('inlineStage'); $('inlinePlayer').classList.remove('hidden'); $('inlineTitle').textContent=song.title||'ไม่ทราบชื่อเพลง'; $('inlineMeta').textContent=song.meta||''; youtubeVolumeCleanup?.(); youtubeVolumeCleanup=null; const normalizer=globalThis.KaraokeNormalization; $('youtubeVolumeControls').classList.toggle('hidden',song.source!=='youtube'); if(song.source!=='youtube')normStatus('รอการเล่น...'); stage.innerHTML=''; let playUrl=song.url;
+ if(song.source==='server'&&/\.(mpg|mpeg|avi)$/i.test(song.fileName||'')){
+  try{
+   playUrl=await ensurePlayable(song,data=>{
+    if(playSeq!==playRequestSeq)return;
+    const pct=data.progress>0?` ${Math.round(data.progress*100)}%`:'';
+    normStatus(`กำลังแปลงเป็น MP4${pct}...`);
+   });
+  }catch(error){
+   if(playSeq!==playRequestSeq)return;
+   stage.innerHTML=`<span>${escapeText(error.message||'แปลงไฟล์ไม่สำเร็จ')}</span>`;
+   normStatus('แปลงไฟล์ไม่สำเร็จ');return;
+  }
+  if(playSeq!==playRequestSeq)return;
+  normStatus('แปลงเสร็จ · กำลังเล่น');
+ }
+ if(song.source==='youtube'){ const id=youtubeVideoId(song.url); if(!id){stage.textContent='ลิงก์ YouTube ไม่ถูกต้อง';return;} const frame=document.createElement('iframe'); frame.allow='autoplay; encrypted-media; picture-in-picture'; frame.allowFullscreen=true; frame.src=normalizer?.youtubeEmbedSrc(id)||`https://www.youtube.com/embed/${id}?autoplay=1&enablejsapi=1`; stage.appendChild(frame); youtubeVolumeCleanup=normalizer?.attachYouTubeVolume(frame,id)||null; pushKeyToYouTubeFrame(frame); $('ytVolValue').textContent=`${normalizer?.getYouTubeVolume(id)??100}%`; normStatus('ปรับเองต่อคลิป'); return; } const audioOnly=/\.(mp3|mid|midi)$/i.test(song.fileName||song.code||''); if(audioOnly){ const visual=document.createElement('div'); visual.className='audio-visual'; visual.innerHTML=`<div class="audio-glow"></div><div class="audio-note">♫</div><strong>${escapeText(song.title||'เพลงไม่มีภาพ')}</strong><small>${escapeText(song.artist||'Karaoke Audio')}</small><div class="equalizer">${Array.from({length:18},()=>'<i></i>').join('')}</div><div class="lyrics-placeholder">เนื้อเพลงจะแสดงตรงนี้เมื่ออ่านข้อมูล LyrHdr/NCN ได้</div>`; const media=document.createElement('audio'); media.controls=true; media.autoplay=true; media.src=playUrl||''; media.addEventListener('error',()=>{visual.querySelector('.lyrics-placeholder').textContent='เบราว์เซอร์เล่นไฟล์เสียงนี้ไม่ได้';}); visual.appendChild(media); stage.appendChild(visual); media.play().catch(()=>{}); return; } const media=document.createElement('video'); media.controls=true; media.autoplay=true; media.src=playUrl||''; media.addEventListener('error',()=>{stage.innerHTML='<span>เล่นไฟล์นี้ไม่ได้ กรุณาลองแปลงใหม่หรือเลือกไฟล์ MP4</span>';}); stage.appendChild(media); media.play().catch(()=>{}); }
 let currentSong = null;
 function updateMini(song) { currentSong=song; $('miniTitle').textContent=song?.title||'ยังไม่มีเพลง'; $('miniMeta').textContent=song?.meta||''; const badge=$('miniSource'); badge.textContent=(song?.source||'local').toUpperCase(); badge.className=`source-badge ${song?.source||'local'}`; }
 function queueIndex() { return currentSong ? state.queue.findIndex(s=>s.id===currentSong.id) : -1; }

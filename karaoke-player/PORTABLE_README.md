@@ -4,6 +4,6 @@
 
 `KaraokePlayer.exe` เป็นตัวเปิดแบบ Portable สำหรับ Windows ส่วนโปรแกรมเว็บจะเปิดที่ `http://localhost:8787/karaoke-player/`
 
-วางเพลงเดิมไว้ที่ใดก็ได้ แล้วเลือกโฟลเดอร์ `eXtreme Karaoke VCD` จากหน้าโปรแกรม ส่วน FFmpeg ใช้จาก PATH หรือ `tools\ffmpeg\bin\ffmpeg.exe`
+วางเพลงเดิมไว้ที่ใดก็ได้ แล้วเลือกโฟลเดอร์ `eXtreme Karaoke VCD` จากหน้าโปรแกรม มาพร้อม FFmpeg แบบพกพาที่ `tools\ffmpeg\bin\ffmpeg.exe` (ใช้จาก PATH ถ้าไม่พบไฟล์นี้) ไฟล์ `MPG`/`AVI` จะถูกแปลงเป็น MP4 เก็บใน `runtime\transcoded\` อัตโนมัติตอนเล่นครั้งแรก โดยไม่แก้ไขต้นฉบับ
 
 ไฟล์เพลงต้นฉบับจะไม่ถูกแก้ไข โปรแกรมใช้เฉพาะไฟล์ตั้งค่าและ cache ของตัวเอง

@@ -19,7 +19,7 @@ const remoteState = {catalog:[],queue:[],history:[],current:null,command:null,se
 const remoteEvents = new Map();
 const library = createLibrary(process.env.KARAOKE_LIBRARY_ROOT || undefined, async songs => {
   try { return await applySongOverrides(songs); } catch { return songs; }
-});
+}, {ffmpeg: ffmpegCommand, cacheDir: path.join(root, 'runtime', 'transcoded')});
 let youtubeKey = process.env.YOUTUBE_API_KEY || '';
 if (!youtubeKey && fs.existsSync(configPath)) { try { youtubeKey = JSON.parse(fs.readFileSync(configPath, 'utf8')).youtubeApiKey || ''; } catch {} }
 let stats = {searches:[], popular:{}, youtubeCache:{}};
