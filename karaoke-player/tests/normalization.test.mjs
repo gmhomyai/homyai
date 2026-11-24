@@ -12,22 +12,25 @@ globalThis.localStorage={
 globalThis.location={protocol:'https:',origin:'https://example.test'};
 const norm=require('../normalization.js');
 
-test('maps measured levels to a gain clamped to +/-12 dB',()=>{
-  assert(Math.abs(norm.gainFromLevels(0.075,0.3)-2)<1e-9);
-  assert(Math.abs(norm.gainFromLevels(0.01,0.2)-norm.MAX_GAIN)<1e-9);
+test('never boosts quiet songs and only attenuates loud ones',()=>{
+  assert.equal(norm.MAX_GAIN,1);
+  assert.equal(norm.gainFromLevels(0.075,0.3),1);
+  assert.equal(norm.gainFromLevels(0.01,0.2),1);
   assert.equal(norm.gainFromLevels(0,0.2),null);
-  assert.equal(norm.gainFromLevels(0.15,NaN),1);
+  assert(Math.abs(norm.gainFromLevels(0.15,NaN)-0.10/0.15)<1e-9);
+  assert.equal(norm.formatGain(1),'ปกติ');
+  assert.equal(norm.formatGain(0.5),'-6.0 dB');
 });
 
 test('limits gain so loud peaks do not clip',()=>{
-  const gain=norm.gainFromLevels(0.05,0.4);
-  assert(gain<2.25+1e-9 && gain>2.2,`gain ${gain}`);
+  const gain=norm.gainFromLevels(0.05,0.95);
+  assert(gain<1 && Math.abs(gain-0.9/0.95)<1e-9,`gain ${gain}`);
 });
 
 test('caches the measured gain per song id',()=>{
   store.clear();
-  norm.setCached('song-a',1.8);
-  assert.equal(norm.getCached('song-a'),1.8);
+  norm.setCached('song-a',0.8);
+  assert.equal(norm.getCached('song-a'),0.8);
   assert.equal(norm.getCached('song-b'),null);
   norm.setCached('song-a',99);
   assert.equal(norm.getCached('song-a'),norm.MAX_GAIN);
@@ -35,11 +38,11 @@ test('caches the measured gain per song id',()=>{
 
 test('applies a cached gain immediately without measuring again',()=>{
   store.clear();
-  norm.setCached('song-c',1.5);
+  norm.setCached('song-c',0.7);
   const gainNode={gain:{value:1}},updates=[];
   const cancel=norm.trackLoudness({context:{},analyser:{},gainNode,song:{id:'song-c',source:'server'},onUpdate:(value,cached)=>updates.push([value,cached])});
-  assert.equal(gainNode.gain.value,1.5);
-  assert.deepEqual(updates,[[1.5,true]]);
+  assert.equal(gainNode.gain.value,0.7);
+  assert.deepEqual(updates,[[0.7,true]]);
   cancel();
 });
 

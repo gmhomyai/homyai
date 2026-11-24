@@ -1,16 +1,17 @@
 // Loudness leveling for HOMYAI PLAYER.
 // Local/server clips: measure the signal that is already flowing through the Web Audio graph,
-// then apply a cached per-song gain (clamped to +/-12 dB) before EQ and volume.
+// then apply a cached per-song gain before EQ and volume. The gain only attenuates (0 dB at most),
+// so quiet songs are never boosted; the target RMS is deliberately conservative.
 // YouTube clips: the iframe is cross-origin, so the audio cannot be measured. Instead we keep
 // a per-video volume offset that the user sets once and is remembered afterwards.
 (function (global) {
-  const CACHE_KEY = 'karaoke-loudness-v1';
+  const CACHE_KEY = 'karaoke-loudness-v2';
   const YT_KEY = 'karaoke-youtube-volume-v1';
-  const TARGET_RMS = 0.15;
+  const TARGET_RMS = 0.10;
   const PEAK_LIMIT = 0.9;
   const MAX_DB = 12;
   const MIN_GAIN = Math.pow(10, -MAX_DB / 20);
-  const MAX_GAIN = Math.pow(10, MAX_DB / 20);
+  const MAX_GAIN = 1; // leveling only turns loud songs down, never amplifies
 
   function readStore(key) {
     try { return JSON.parse(global.localStorage?.getItem(key) || '{}'); } catch { return {}; }
@@ -34,16 +35,17 @@
   }
   function gainFromLevels(rms, peak) {
     if (!Number.isFinite(rms) || rms <= 0.002) return null;
-    let gain = clampGain(TARGET_RMS / rms);
+    let gain = Math.min(1, TARGET_RMS / rms);
     if (Number.isFinite(peak) && peak > 0 && peak * gain > PEAK_LIMIT) {
       gain = Math.max(MIN_GAIN, Math.min(gain, PEAK_LIMIT / peak));
     }
-    return gain;
+    return clampGain(gain);
   }
   function formatGain(gain) {
     if (!Number.isFinite(gain) || gain <= 0) return '—';
     const db = 20 * Math.log10(gain);
-    return `${db >= 0 ? '+' : ''}${db.toFixed(1)} dB`;
+    if (Math.abs(db) < 0.05) return 'ปกติ';
+    return `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`;
   }
 
   // Measure the live signal before the gain node, converge once, cache the result.
