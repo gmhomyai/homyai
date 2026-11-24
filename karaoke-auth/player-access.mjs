@@ -5,10 +5,12 @@ import mysql from 'mysql2/promise';
 import {validateRegistration,hashPassword,verifyPassword,newToken} from './security.mjs';
 export const pool=mysql.createPool({host:process.env.KARAOKE_DB_HOST||'127.0.0.1',port:Number(process.env.KARAOKE_DB_PORT||3306),user:process.env.KARAOKE_DB_USER||'root',password:process.env.KARAOKE_DB_PASSWORD||'',database:process.env.KARAOKE_DB_NAME||'homyai_karaoke_accounts',connectionLimit:5,charset:'utf8mb4'});
 export const POINT_COSTS=Object.freeze({search:1,play:1,playlist:5});
-const sessions=new Map(),sessionsByUser=new Map(),attempts=new Map(),SESSION_MS=8*60*60*1000;
+const sessions=new Map(),sessionsByUser=new Map(),attempts=new Map(),remoteTokens=new Map(),SESSION_MS=8*60*60*1000;
 const json=(res,status,data,headers={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(data));};
 function dropSession(token){const s=sessions.get(token);sessions.delete(token);if(s&&sessionsByUser.get(s.userId)===token)sessionsByUser.delete(s.userId);}
-export function invalidateUser(userId){const token=sessionsByUser.get(userId);if(token)dropSession(token);}
+export function invalidateUser(userId){const token=sessionsByUser.get(userId);if(token)dropSession(token);for(const [remoteToken,data] of remoteTokens)if(data.userId===userId)remoteTokens.delete(remoteToken);}
+export function createRemoteToken(user){for(const [token,data] of remoteTokens)if(data.expires<Date.now())remoteTokens.delete(token);const token=newToken();remoteTokens.set(token,{userId:user.id,role:user.role,expires:Date.now()+12*60*60*1000});return token;}
+export function resolveRemoteToken(token){const data=remoteTokens.get(token);if(!data||data.expires<Date.now()){if(token)remoteTokens.delete(token);return null;}return data;}
 function getSession(req){const token=(req.headers.cookie||'').split(';').map(v=>v.trim()).find(v=>v.startsWith('karaoke_player_session='))?.slice('karaoke_player_session='.length);const s=sessions.get(token);if(!s||s.expires<Date.now()){if(token)dropSession(token);return null;}return {token,...s};}
 function clientIp(req){return String(req.headers['cf-connecting-ip']||String(req.headers['x-forwarded-for']||'').split(',')[0].trim()||req.socket.remoteAddress||'unknown').trim();}
 function rateLimited(ip){const now=Date.now();for(const [key,e] of attempts)if(e.until<now)attempts.delete(key);let e=attempts.get(ip);if(!e){e={count:0,until:now+60000};attempts.set(ip,e);}return ++e.count>20;}

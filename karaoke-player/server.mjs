@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import {handleAccount,authenticatedUser,rejectUnsafeMutation,publicUser,usePoints,recordVisit,getVisitStats} from '../karaoke-auth/player-access.mjs';
+import {handleAccount,authenticatedUser,rejectUnsafeMutation,publicUser,usePoints,recordVisit,getVisitStats,createRemoteToken,resolveRemoteToken} from '../karaoke-auth/player-access.mjs';
 import {createLibrary} from './server-library.mjs';
 import {handlePlaylists} from '../karaoke-auth/playlists.mjs';
 import {handleAdmin,applySongOverrides} from '../karaoke-auth/admin.mjs';
@@ -31,11 +31,19 @@ if (!youtubeKey && fs.existsSync(configPath)) { try { youtubeKey = JSON.parse(fs
 let stats = {searches:[], popular:{}, youtubeCache:{}};
 if (fs.existsSync(dataPath)) { try { stats = {...stats, ...JSON.parse(fs.readFileSync(dataPath, 'utf8'))}; } catch {} }
 function saveStats() { try { fs.writeFileSync(dataPath, JSON.stringify(stats, null, 2), 'utf8'); } catch {} }
+async function fetchYouTube(query) {
+  const api = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&q=${encodeURIComponent(query)}&key=${encodeURIComponent(youtubeKey)}`;
+  const response = await fetch(api);
+  const data = await response.json();
+  const items = (data.items||[]).filter(x=>x.id?.videoId).map(x=>({id:x.id.videoId,title:x.snippet.title,channelTitle:x.snippet.channelTitle}));
+  if(response.ok){stats.youtubeCache[query.toLowerCase()]={at:Date.now(),items};recordSharedQuery(stats,query);saveStats();}
+  return {ok:response.ok,items,error:data.error?.message||'YouTube API error'};
+}
 function json(res, code, data) { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(data)); }
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'};
 import { execFile, spawn } from 'node:child_process';
 const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','button-highlight.js','tempo.js','normalization.js','styles.css']);
-const publicRemoteGet = new Set(['/karaoke-player/remote.html','/karaoke-player/remote.js','/karaoke-player/styles.css','/karaoke-player/button-highlight.js','/api/remote/state','/api/remote/events']);
+const publicRemoteGet = new Set(['/karaoke-player/remote.html','/karaoke-player/remote.js','/karaoke-player/styles.css','/karaoke-player/button-highlight.js','/api/remote/state','/api/remote/events','/api/remote/search']);
 const server = http.createServer(async(req,res)=>{
   let pathname;try{pathname=decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);}catch{return json(res,400,{error:'Bad request'});}
   const visitPages=new Set(['/account','/account/','/account/password','/account/password/','/karaoke-player','/karaoke-player/','/karaoke-player/index.html','/karaoke-player/player.html','/karaoke-player/remote.html','/karaoke-player/setup.html','/admin','/admin/']);
@@ -82,6 +90,26 @@ const server = http.createServer(async(req,res)=>{
     req.on('end', () => { try { const data=JSON.parse(body); pushRemoteEvent(remoteRoom(data.room),data.type,data.payload||{}); res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({ok:true})); } catch(error) { res.writeHead(400,{'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({error:error.message})); } }); return;
   }
   if (pathname === '/api/remote/events' && req.method === 'GET') { const url=new URL(req.url, `http://${req.headers.host}`), room=remoteRoom(url.searchParams.get('room')), after=Number(url.searchParams.get('after')||0); const events=(remoteEvents.get(room)||[]).filter(event=>event.id>after); res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({events})); return; }
+  if (pathname === '/api/remote/pair' && req.method === 'POST') { if(!['member','admin'].includes(user.role))return json(res,403,{error:'เฉพาะสมาชิกหรือแอดมินที่ล็อกอินแล้วจับคู่รีโมทได้'}); return json(res,200,{token:createRemoteToken(user)}); }
+  if (pathname === '/api/remote/search' && req.method === 'GET') {
+    const url=new URL(req.url, `http://${req.headers.host}`), token=url.searchParams.get('token')||'', auth=resolveRemoteToken(token);
+    if(!auth||!['member','admin'].includes(auth.role))return json(res,403,{error:'สแกน QR ใหม่จากหน้าควบคุมที่ล็อกอินด้วยบัญชีสมาชิก/แอดมินก่อนค้นหา YouTube'});
+    if(!youtubeKey)return json(res,503,{error:'ยังไม่ได้ตั้งค่า YOUTUBE_API_KEY'});
+    const query=url.searchParams.get('q')?.trim();
+    if(!query)return json(res,400,{error:'ต้องระบุคำค้นหา'});
+    if(query.length>200)return json(res,400,{error:'คำค้นยาวเกิน 200 ตัวอักษร'});
+    try{
+      const cache=stats.youtubeCache[query.toLowerCase()];
+      const result=cache&&Date.now()-cache.at<86400000?{ok:true,items:cache.items}:await fetchYouTube(query);
+      if(!result.ok)return json(res,502,{error:result.error});
+      let points;
+      if(auth.role==='member'){
+        try{points=await usePoints(auth.userId,'search');}
+        catch(error){if(error.message==='NOT_ENOUGH_POINTS')return json(res,402,{error:'แต้มไม่เพียงพอ',points:error.points});throw error;}
+      }
+      return json(res,200,{items:result.items,cached:!!cache,points});
+    }catch(error){return json(res,502,{error:error.message});}
+  }
   if (pathname === '/api/ffmpeg-status') { execFile(ffmpegCommand,['-version'],{windowsHide:true},(error,stdout)=>{res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify({available:!error,local:ffmpegCommand===localFfmpeg,version:!error?stdout.split('\n')[0].trim():''}));}); return; }
   if (pathname === '/api/restart' && req.method === 'POST') { res.writeHead(200,{'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({ok:true})); setTimeout(()=>{ const child=spawn(process.execPath,[process.argv[1]],{cwd:root,env:process.env,detached:true,stdio:'ignore',windowsHide:false}); child.unref(); process.exit(0); },200); return; }
   if (pathname === '/api/youtube-key' && req.method === 'POST') {
@@ -96,9 +124,7 @@ const server = http.createServer(async(req,res)=>{
     if (!query) { res.writeHead(400, {'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify({error:'ต้องระบุคำค้นหา'})); }
     if(query.length>200)return json(res,400,{error:'คำค้นยาวเกิน 200 ตัวอักษร'});
     const cache=stats.youtubeCache[query.toLowerCase()]; if(cache && Date.now()-cache.at<86400000){recordSharedQuery(stats,query);saveStats();return json(res,200,{items:cache.items,cached:true});}
-    const api = `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=10&q=${encodeURIComponent(query)}&key=${encodeURIComponent(youtubeKey)}`;
-    fetch(api).then(r=>r.json().then(data=>({ok:r.ok,data}))).then(({ok,data})=>{ const items=(data.items||[]).filter(x=>x.id?.videoId).map(x=>({id:x.id.videoId,title:x.snippet.title,channelTitle:x.snippet.channelTitle})); if(ok){stats.youtubeCache[query.toLowerCase()]={at:Date.now(),items};recordSharedQuery(stats,query);saveStats();} json(res,ok?200:502,ok?{items,cached:false}:{error:data.error?.message||'YouTube API error'}); }).catch(error=>json(res,502,{error:error.message}));
-    return;
+    try{const result=await fetchYouTube(query);return json(res,result.ok?200:502,result.ok?{items:result.items,cached:false}:{error:result.error});}catch(error){return json(res,502,{error:error.message});}
   }
   const relativePath = pathname.replace(/^\/karaoke-player\/?/, '').replace(/^\/+/, '');
   const relative = !relativePath ? 'index.html' : relativePath;
