@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist "G:\KaraokeData\Songs" set "KARAOKE_LIBRARY_ROOT=G:\KaraokeData\Songs"
 where node >nul 2>&1
 if errorlevel 1 (
   echo Node.js is required. Install it from https://nodejs.org/ and try again.

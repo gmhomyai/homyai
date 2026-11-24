@@ -1,6 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
+if exist "G:\KaraokeData\Songs" set "KARAOKE_LIBRARY_ROOT=G:\KaraokeData\Songs"
 if exist "%~dp0runtime\node.exe" (
   set "NODE=%~dp0runtime\node.exe"
 ) else (
