@@ -11,12 +11,17 @@
     <div id="playerStage" class="player-stage">
       <div class="player-placeholder"><div class="music-mark">♫</div><h1>พร้อมร้องเพลง</h1><p>เลือกเพลงจากหน้าควบคุมเพื่อเริ่มเล่น</p></div>
     </div>
-    <div id="nextSongOverlay" class="next-song-overlay hidden" aria-live="polite">
+    <div id="nextSongOverlay" class="next-song-overlay hidden" aria-live="polite" title="ดับเบิลคลิกเพื่อเล่นเพลงนี้ · ▲▼ เพื่อย้ายลำดับในคิว">
       <img id="nextSongThumb" class="next-song-thumb" alt="">
       <div class="next-song-copy">
         <span class="next-song-label">เพลงต่อไปในคิว</span>
         <strong id="nextSongTitle" class="next-song-title"></strong>
         <span id="nextSongMeta" class="next-song-meta"></span>
+      </div>
+      <div class="next-song-actions">
+        <button id="nextReorderUp" type="button" title="เลื่อนเพลงนี้ขึ้นในคิว">▲</button>
+        <button id="nextReorderDown" type="button" title="เลื่อนเพลงนี้ลงในคิว">▼</button>
+        <button id="nextPlayNow" type="button" title="เล่นเพลงนี้ตอนนี้ (หรือดับเบิลคลิกที่แบนเนอร์)">▶</button>
       </div>
     </div>
     <aside id="upNextPanel" class="up-next-panel hidden" aria-label="รายการเพลงต่อไป">

@@ -109,9 +109,14 @@ const nextOverlay = $('nextSongOverlay');
 const nextTitle = $('nextSongTitle');
 const nextMeta = $('nextSongMeta');
 const nextThumb = $('nextSongThumb');
+const nextPlayNow = $('nextPlayNow');
+const nextReorderUp = $('nextReorderUp');
+const nextReorderDown = $('nextReorderDown');
 const upNextPlaceholder = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="60"><rect width="96" height="60" fill="#273451"/><text x="48" y="36" text-anchor="middle" fill="#a6b4ff" font-size="24">♪</text></svg>');
 function upNextThumbSrc(song) { const id = song?.source === 'youtube' ? youtubeId(song.url) : null; return id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : upNextPlaceholder; }
 const UP_NEXT_LIMIT = 10;
+let upNextQueue = [];
+let upNextSong = null;
 let upNextSignature = '';
 let upNextCollapsed = localStorage.getItem('karaoke-up-next-collapsed') === '1';
 upNextPanel?.classList.toggle('collapsed', upNextCollapsed);
@@ -125,6 +130,29 @@ if (upNextToggle) {
     upNextToggle.setAttribute('aria-expanded', String(!upNextCollapsed));
   });
 }
+async function sendRemoteAction(data) {
+  try {
+    const response = await fetch('/api/remote/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...data, room: remoteRoom })
+    });
+    if (!response.ok) return false;
+    setTimeout(loadUpNext, 1200);
+    return true;
+  } catch { return false; }
+}
+function playNextSong() { if (upNextSong) sendRemoteAction({ action: 'play', id: upNextSong.id, song: upNextSong }); }
+function reorderNextSong(direction) {
+  if (!upNextSong) return;
+  const from = upNextQueue.findIndex(song => song.id === upNextSong.id);
+  if (from < 0 || from + direction < 0 || from + direction >= upNextQueue.length) return;
+  sendRemoteAction({ action: 'reorder', id: upNextSong.id, direction });
+}
+nextOverlay?.addEventListener('dblclick', event => { if (event.target.closest('button')) return; playNextSong(); });
+nextPlayNow?.addEventListener('click', event => { event.stopPropagation(); playNextSong(); });
+nextReorderUp?.addEventListener('click', event => { event.stopPropagation(); reorderNextSong(-1); });
+nextReorderDown?.addEventListener('click', event => { event.stopPropagation(); reorderNextSong(1); });
 function renderUpNext(queue, currentId) {
   if (!upNextPanel || !upNextList) return;
   const upcoming = (queue || []).filter(song => song && song.id && song.id !== currentId);
@@ -132,7 +160,9 @@ function renderUpNext(queue, currentId) {
   const signature = `${currentId || ''}|${upcoming.map(song => song.id).join(',')}|${upcoming[0]?.title || ''}|${upcoming[0]?.meta || ''}`;
   if (signature === upNextSignature) return;
   upNextSignature = signature;
+  upNextQueue = queue || [];
   const next = upcoming[0] || null;
+  upNextSong = next;
   if (!next) nextOverlay?.classList.add('hidden');
   else {
     nextOverlay?.classList.remove('hidden');
