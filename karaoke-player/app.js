@@ -1,6 +1,7 @@
 const channel = 'BroadcastChannel' in window ? new BroadcastChannel('karaoke-player') : null;
 const state = { songs: [], queue: [], history: [], folderName: '', user: null };
 let resultItems=[],resultPage=0,playlistItems=[],playlistPage=0;
+const selectedPlaylistSongs=new Map();
 let autoPlayNext = localStorage.getItem('karaoke-auto-next') !== 'false';
 let displayMode = 'combined';
 let remoteSeq=0,serverLibraryStatus='loading',playRequestSeq=0;
@@ -96,6 +97,8 @@ function applyRoleUI(){
  const searchPanel=document.querySelector('.search-panel');if(searchPanel)searchPanel.hidden=role==='guest';
  const playlistPanel=document.querySelector('.playlist-panel');if(playlistPanel)playlistPanel.hidden=role==='guest';
  const adminLink=$('adminLink');if(adminLink)adminLink.hidden=role!=='admin';
+ if(role==='guest'&&selectedPlaylistSongs.size)selectedPlaylistSongs.clear();
+ updateBulkPlaylistBar();
 }
 async function spendPoints(kind){
  if(state.user?.role!=='member')return true;
@@ -173,8 +176,20 @@ function serverFolder(song) {
 function songCard(song, inQueue = false) {
   const article = document.createElement('article'); article.className = 'song-item';
   const folder = serverFolder(song);
-  article.innerHTML = `<div class="song-main"><img class="song-thumb" aria-hidden="true"><div class="song-copy"><div class="song-heading">${sourceBadge(song.source)}${folder ? `<span class="folder-badge">📁 ${escapeText(folder)}</span>` : ''}<strong class="song-title">${escapeText(song.title)}</strong></div><span class="song-meta">${escapeText(song.meta || (song.source === 'youtube' ? 'ลิงก์ออนไลน์' : song.code || 'ไฟล์ในเครื่อง'))}</span></div></div><div class="song-actions">${inQueue ? '<button class="remove-queue">ลบ</button>' : '<button class="play-now">เล่น</button><button class="add-queue">+ คิว</button>'}${['server','youtube'].includes(song.source)&&state.user?.role!=='guest'?'<button class="save-playlist">+ เพลย์ลิสต์</button>':''}</div>`;
+  const selectable = !inQueue && ['server','youtube'].includes(song.source) && state.user?.role !== 'guest';
+  article.innerHTML = `<div class="song-main">${selectable ? '<label class="playlist-check" title="เลือกเพื่อเพิ่มเข้าเพลย์ลิสต์"><input type="checkbox" aria-label="เลือกเพลงเพื่อเพิ่มเข้าเพลย์ลิสต์"></label>' : ''}<img class="song-thumb" aria-hidden="true"><div class="song-copy"><div class="song-heading">${sourceBadge(song.source)}${folder ? `<span class="folder-badge">📁 ${escapeText(folder)}</span>` : ''}<strong class="song-title">${escapeText(song.title)}</strong></div><span class="song-meta">${escapeText(song.meta || (song.source === 'youtube' ? 'ลิงก์ออนไลน์' : song.code || 'ไฟล์ในเครื่อง'))}</span></div></div><div class="song-actions">${inQueue ? '<button class="remove-queue">ลบ</button>' : '<button class="play-now">เล่น</button><button class="add-queue">+ คิว</button>'}${['server','youtube'].includes(song.source)&&state.user?.role!=='guest'?'<button class="save-playlist">+ เพลย์ลิสต์</button>':''}</div>`;
   attachThumbnail(song, article.querySelector('.song-thumb'));
+  if (selectable) {
+    const box = article.querySelector('.playlist-check input');
+    box.checked = selectedPlaylistSongs.has(song.id);
+    article.classList.toggle('playlist-selected', box.checked);
+    box.addEventListener('change', () => {
+      if (box.checked) selectedPlaylistSongs.set(song.id, { id:song.id, title:song.title });
+      else selectedPlaylistSongs.delete(song.id);
+      article.classList.toggle('playlist-selected', box.checked);
+      updateBulkPlaylistBar();
+    });
+  }
   article.querySelector('.play-now')?.addEventListener('click', () => playSong(song,true));
   article.querySelector('.add-queue')?.addEventListener('click', () => { if(!state.queue.length && autoPlayNext) playSong(song,true); else addToQueue(song,true); });
   article.querySelector('.save-playlist')?.addEventListener('click',()=>addPlaylistSong(song));
@@ -196,6 +211,12 @@ async function loadPlaylists(selectId){try{const data=state.user?.role==='guest'
 async function loadPlaylistSongs(){const revision=++playlistRevision,id=$('playlistSelect').value,isPopular=id==='popular',isFolder=id.startsWith('folder:');$('playlistRename').disabled=isPopular||isFolder;$('playlistDelete').disabled=isPopular||isFolder;$('playlistStatus').textContent='กำลังโหลด...';try{let items;if(isPopular){const data=await playlistRequest('/api/stats');items=resolvePopularSongs(data.popular||[],state.songs,20);}else if(isFolder){const name=id.slice('folder:'.length);items=state.songs.filter(s=>s.source==='server'&&serverFolder(s)===name);}else items=(await playlistRequest(`/api/playlists/${encodeURIComponent(id)}/items`)).items;if(revision!==playlistRevision)return;playlistItems=items;playlistPage=0;$('playlistStatus').textContent=isFolder?`${items.length} เพลง · 📁 ${id.slice('folder:'.length)}`:`${items.length} เพลง`;renderPlaylistPage();}catch(e){if(revision!==playlistRevision)return;playlistItems=[];renderPlaylistPage();$('playlistStatus').textContent=`โหลดรายการไม่ได้: ${e.message}`;}}
 function renderPlaylistPage(){const root=$('playlistSongs'),pages=Math.max(1,Math.ceil(playlistItems.length/20));playlistPage=Math.max(0,Math.min(playlistPage,pages-1));root.replaceChildren();root.className=playlistItems.length?'song-list':'song-list empty-state compact';if(!playlistItems.length){const empty=document.createElement('span');empty.textContent='ยังไม่มีเพลงในรายการ';root.append(empty);}for(const song of playlistItems.slice(playlistPage*20,playlistPage*20+20)){const card=songCard(song);if(song.itemId){const b=document.createElement('button');b.textContent='ลบจากรายการ';b.onclick=()=>removePlaylistSong(song.itemId);card.querySelector('.song-actions').append(b);}root.append(card);}$('playlistPage').textContent=`หน้า ${playlistPage+1} / ${pages}`;$('playlistPrev').disabled=playlistPage===0;$('playlistNext').disabled=playlistPage>=pages-1;}
 async function addPlaylistSong(song){const id=$('playlistSelect').value;if(id==='popular'||id.startsWith('folder:')){alert('กรุณาสร้างหรือเลือกเพลย์ลิสต์ส่วนตัวก่อน');return;}try{await playlistRequest(`/api/playlists/${encodeURIComponent(id)}/items`,'POST',{id:song.id,title:song.title});$('playlistStatus').textContent='เพิ่มเพลงแล้ว';await loadPlaylistSongs();}catch(e){$('playlistStatus').textContent=e.message;}}
+function updateBulkPlaylistBar(){const bar=$('bulkPlaylistBar');if(!bar)return;const enabled=state.user?.role&&state.user.role!=='guest',count=selectedPlaylistSongs.size;bar.hidden=!enabled;$('bulkCount').textContent=`เลือก ${count} เพลง`;$('bulkAddBtn').disabled=count===0;}
+function clearPlaylistSelection(){selectedPlaylistSongs.clear();updateBulkPlaylistBar();renderResultPage();renderHistory();renderPlaylistPage();}
+async function addSelectedToPlaylist(){const id=$('playlistSelect').value;if(id==='popular'||id.startsWith('folder:')){alert('กรุณาสร้างหรือเลือกเพลย์ลิสต์ส่วนตัวก่อน');return;}if(!selectedPlaylistSongs.size)return;const button=$('bulkAddBtn');button.disabled=true;try{const songs=[...selectedPlaylistSongs.values()].map(s=>({id:s.id,title:s.title})),result=await playlistRequest(`/api/playlists/${encodeURIComponent(id)}/items/batch`,'POST',{songs}),summary=[`เพิ่ม ${result.added} เพลง`];if(result.duplicates)summary.push(`ซ้ำ ${result.duplicates} เพลง`);if(result.invalid)summary.push(`ข้าม ${result.invalid} เพลง`);$('playlistStatus').textContent=summary.join(' · ');clearPlaylistSelection();await loadPlaylistSongs();}catch(e){$('playlistStatus').textContent=e.message;}finally{button.disabled=false;}}
+$('bulkSelectPageBtn').onclick=()=>{for(const song of resultItems.slice(resultPage*20,resultPage*20+20)){if(!['server','youtube'].includes(song.source))continue;selectedPlaylistSongs.set(song.id,{id:song.id,title:song.title});}updateBulkPlaylistBar();renderResultPage();};
+$('bulkAddBtn').onclick=addSelectedToPlaylist;
+$('bulkClearBtn').onclick=clearPlaylistSelection;
 async function removePlaylistSong(itemId){const id=$('playlistSelect').value;try{await playlistRequest(`/api/playlists/${encodeURIComponent(id)}/items/${encodeURIComponent(itemId)}`,'DELETE');await loadPlaylistSongs();}catch(e){$('playlistStatus').textContent=e.message;}}
 $('playlistSelect').onchange=loadPlaylistSongs;$('playlistPrev').onclick=()=>{playlistPage--;renderPlaylistPage();};$('playlistNext').onclick=()=>{playlistPage++;renderPlaylistPage();};
 $('playlistCreate').onclick=async()=>{const name=prompt('ชื่อเพลย์ลิสต์ใหม่ (สร้างรายการละ 5 แต้ม สำหรับสมาชิก)');if(name===null)return;try{const p=await playlistRequest('/api/playlists','POST',{name});await loadSession();await loadPlaylists(p.id);}catch(e){$('playlistStatus').textContent=e.message;}};
