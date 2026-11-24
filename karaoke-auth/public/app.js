@@ -6,4 +6,6 @@ $('#showRegister').onclick=()=>showView('register');$('#showLogin').onclick=()=>
 $('#register').onsubmit=async e=>{e.preventDefault();try{await request('/api/register',Object.fromEntries(new FormData(e.target)));e.target.reset();showView('login');status('สมัครสำเร็จ กรุณาเข้าสู่ระบบ');}catch(err){status(err.message);}};
 $('#login').onsubmit=async e=>{e.preventDefault();try{await request('/api/login',Object.fromEntries(new FormData(e.target)));e.target.reset();status('เข้าสู่ระบบสำเร็จ');await refresh();}catch(err){status(err.message);}};
 $('#logout').onclick=async()=>{try{await request('/api/logout',{});status('ออกจากระบบแล้ว');await refresh();}catch(err){status(err.message);}};
+$('#password').onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.target));if(data.newPassword!==data.confirmPassword){status('รหัสผ่านใหม่ทั้งสองช่องไม่ตรงกัน');return;}try{await request('/api/password',{currentPassword:data.currentPassword,newPassword:data.newPassword});e.target.reset();status('เปลี่ยนรหัสผ่านสำเร็จ กรุณาเข้าสู่ระบบใหม่');await refresh();}catch(err){status(err.message);}};
 refresh();
+if(location.pathname.replace(/\/+$/,'')==='/account/password'){$('#password').scrollIntoView({block:'center'});}

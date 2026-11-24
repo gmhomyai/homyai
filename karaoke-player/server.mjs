@@ -31,7 +31,7 @@ import { execFile, spawn } from 'node:child_process';
 const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','button-highlight.js','tempo.js','normalization.js','styles.css']);
 const server = http.createServer(async(req,res)=>{
   let pathname;try{pathname=decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);}catch{return json(res,400,{error:'Bad request'});}
-  const visitPages=new Set(['/account','/account/','/karaoke-player','/karaoke-player/','/karaoke-player/index.html','/karaoke-player/player.html','/karaoke-player/remote.html','/karaoke-player/setup.html','/admin','/admin/']);
+  const visitPages=new Set(['/account','/account/','/account/password','/account/password/','/karaoke-player','/karaoke-player/','/karaoke-player/index.html','/karaoke-player/player.html','/karaoke-player/remote.html','/karaoke-player/setup.html','/admin','/admin/']);
   if(req.method==='GET'&&visitPages.has(pathname))recordVisit(req).catch(()=>{});
   try{if(await handleAccount(req,res,pathname))return;}catch{ return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'}); }
   let user;try{user=await authenticatedUser(req);}catch{return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'});}

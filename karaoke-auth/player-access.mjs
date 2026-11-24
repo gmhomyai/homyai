@@ -40,18 +40,32 @@ export async function getVisitStats(){
  return {today:Number(today[0]?.count||0),total:Number(total[0]?.count||0)};
 }
 export async function handleAccount(req,res,pathname){
- if(req.method==='GET'&&['/account','/account/','/account/app.js','/account/style.css'].includes(pathname)){
-  try{const file=pathname.endsWith('app.js')?'app.js':pathname.endsWith('style.css')?'style.css':'index.html';let content=await readFile(new URL(`./public/${file}`,import.meta.url),'utf8');if(file==='index.html')content=content.replace('href="/style.css"','href="/account/style.css"').replace('src="/app.js"','src="/account/app.js"').replace('🔒 ต้นแบบเฉพาะเครื่อง 105','🔒 ระบบทดลองบนเครือข่ายภายใน').replace('ยังไม่เชื่อมป้องกันเว็บ Karaoke และยังไม่พร้อมเปิดออนไลน์','ต้องเข้าสู่ระบบก่อนใช้ Karaoke · ยังไม่พร้อมเปิดออนไลน์').replace('ขั้นต่อไปคือเชื่อมสิทธิ์เข้ากับ Karaoke และตรวจความปลอดภัยก่อนเปิดออนไลน์','กลับไปที่ /karaoke-player/ เพื่อใช้งาน');if(file==='app.js')content=content.replaceAll('/api/','/account-api/').replace("status('เข้าสู่ระบบสำเร็จ');await refresh();","window.location.assign('/karaoke-player/');");res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content);return true;}catch{json(res,500,{error:'เปิดหน้าสมาชิกไม่ได้'});return true;}
+ if(req.method==='GET'&&['/account','/account/','/account/password','/account/password/','/account/app.js','/account/style.css'].includes(pathname)){
+  try{const file=pathname.endsWith('app.js')?'app.js':pathname.endsWith('style.css')?'style.css':'index.html';let content=await readFile(new URL(`./public/${file}`,import.meta.url),'utf8');if(file==='index.html')content=content.replace('href="/style.css"','href="/account/style.css"').replace('src="/app.js"','src="/account/app.js"').replace('🔒 ต้นแบบเฉพาะเครื่อง 105','🔒 ระบบทดลองบนเครือข่ายภายใน').replace('ยังไม่เชื่อมป้องกันเว็บ Karaoke และยังไม่พร้อมเปิดออนไลน์','ต้องเข้าสู่ระบบก่อนใช้ Karaoke · ยังไม่พร้อมเปิดออนไลน์').replace('ขั้นต่อไปคือเชื่อมสิทธิ์เข้ากับ Karaoke และตรวจความปลอดภัยก่อนเปิดออนไลน์','กลับไปที่ /karaoke-player/ เพื่อใช้งาน');if(file==='app.js')content=content.replaceAll('/api/','/account-api/').replace("status('เข้าสู่ระบบสำเร็จ');await refresh();","window.location.assign(location.pathname.replace(/\\/+$/,'')==='/account/password'?'/account/password':'/karaoke-player/');");res.writeHead(200,{'Content-Type':file.endsWith('.js')?'text/javascript; charset=utf-8':file.endsWith('.css')?'text/css; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff'});res.end(content);return true;}catch{json(res,500,{error:'เปิดหน้าสมาชิกไม่ได้'});return true;}
  }
  if(!pathname.startsWith('/account-api/'))return false;
  if(req.method==='GET'&&pathname==='/account-api/session'){const u=await authenticatedUser(req);json(res,200,{user:publicUser(u)});return true;}
- if(req.method!=='POST'||!['/account-api/register','/account-api/login','/account-api/logout'].includes(pathname)){json(res,404,{error:'ไม่พบหน้า'});return true;}
+ if(req.method!=='POST'||!['/account-api/register','/account-api/login','/account-api/logout','/account-api/password'].includes(pathname)){json(res,404,{error:'ไม่พบหน้า'});return true;}
  if(rejectUnsafeMutation(req,res))return true;
  if(!String(req.headers['content-type']||'').toLowerCase().startsWith('application/json')){json(res,415,{error:'ชนิดข้อมูลไม่ถูกต้อง'});return true;}
  if(rateLimited(clientIp(req))){json(res,429,{error:'มีคำขอมากเกินไป กรุณารอสักครู่'});return true;}
  if(pathname==='/account-api/logout'){const s=getSession(req);if(s)dropSession(s.token);json(res,200,{ok:true},{'Set-Cookie':`karaoke_player_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secureCookie(req)}`});return true;}
  let data;try{data=await body(req);}catch{json(res,400,{error:'ข้อมูลไม่ถูกต้อง'});return true;}
  try{
+  if(pathname==='/account-api/password'){
+   const me=await authenticatedUser(req);
+   if(!me){json(res,401,{error:'กรุณาเข้าสู่ระบบก่อนเปลี่ยนรหัสผ่าน'});return true;}
+   const current=typeof data.currentPassword==='string'?data.currentPassword:'';
+   const next=typeof data.newPassword==='string'?data.newPassword:'';
+   if(next.length<12||next.length>128){json(res,400,{error:'รหัสผ่านใหม่ต้องมี 12–128 ตัวอักษร'});return true;}
+   if(current===next){json(res,400,{error:'รหัสผ่านใหม่ต้องต่างจากรหัสเดิม'});return true;}
+   const [rows]=await pool.execute('SELECT password_hash FROM members WHERE id=?',[me.id]);
+   if(!rows.length||!await verifyPassword(current,rows[0].password_hash)){json(res,401,{error:'รหัสผ่านปัจจุบันไม่ถูกต้อง'});return true;}
+   await pool.execute('UPDATE members SET password_hash=? WHERE id=?',[await hashPassword(next),me.id]);
+   invalidateUser(me.id);
+   json(res,200,{ok:true,requiresLogin:true},{'Set-Cookie':`karaoke_player_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secureCookie(req)}`});
+   return true;
+  }
   if(pathname==='/account-api/register'){const problem=validateRegistration(data);if(problem){json(res,400,{error:problem});return true;}const hash=await hashPassword(data.password);try{await pool.execute("INSERT INTO members (username,display_name,password_hash,role,points) VALUES (?,?,?,'guest',0)",[data.username,data.displayName.trim(),hash]);}catch(e){if(e.code==='ER_DUP_ENTRY'){json(res,409,{error:'ชื่อผู้ใช้นี้ถูกใช้แล้ว'});return true;}throw e;}json(res,201,{ok:true});return true;}
   if(typeof data.username!=='string'||data.username.length>32||typeof data.password!=='string'||data.password.length>128){json(res,401,{error:'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง'});return true;}
   const [rows]=await pool.execute('SELECT id,password_hash,is_active FROM members WHERE username=?',[data.username]);const u=rows[0];if(!u||!u.is_active||!await verifyPassword(data.password,u.password_hash)){json(res,401,{error:'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง'});return true;}dropSession(sessionsByUser.get(u.id));const old=getSession(req);if(old)dropSession(old.token);const token=newToken();sessions.set(token,{userId:u.id,expires:Date.now()+SESSION_MS});sessionsByUser.set(u.id,token);json(res,200,{ok:true},{'Set-Cookie':`karaoke_player_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_MS/1000}${secureCookie(req)}`});return true;
