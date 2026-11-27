@@ -1,13 +1,16 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
 import { fileURLToPath } from 'node:url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+import os from 'node:os';
 import {handleAccount,authenticatedUser,rejectUnsafeMutation,publicUser,usePoints,recordVisit,getVisitStats,createRemoteToken,resolveRemoteToken} from '../karaoke-auth/player-access.mjs';
 import {createLibrary} from './server-library.mjs';
 import {handlePlaylists} from '../karaoke-auth/playlists.mjs';
 import {handleAdmin,applySongOverrides} from '../karaoke-auth/admin.mjs';
 import {handleConvert} from './convert-jobs.mjs';
+import { execFile, spawn } from 'node:child_process';
+import { resolveCname } from 'node:dns/promises';
 import {recordSharedQuery} from './shared-search.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +44,6 @@ async function fetchYouTube(query) {
 }
 function json(res, code, data) { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(data)); }
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'};
-import { execFile, spawn } from 'node:child_process';
 const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','button-highlight.js','tempo.js','normalization.js','styles.css']);
 const publicRemoteGet = new Set(['/karaoke-player/remote.html','/karaoke-player/remote.js','/karaoke-player/styles.css','/karaoke-player/button-highlight.js','/api/remote/state','/api/remote/events','/api/remote/search']);
 const server = http.createServer(async(req,res)=>{
@@ -117,7 +119,32 @@ const server = http.createServer(async(req,res)=>{
     req.on('end', () => { try { const key=JSON.parse(body).key?.trim(); if (!key) throw new Error('ต้องระบุ API Key'); youtubeKey=key; fs.writeFileSync(configPath, JSON.stringify({youtubeApiKey:key}, null, 2), 'utf8'); res.writeHead(200, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({ok:true})); } catch(error) { res.writeHead(400, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify({error:error.message})); } });
     return;
   }
-  if (pathname === '/api/youtube-search') {
+  if (pathname === '/api/youtube-download' && req.method === 'POST') {
+    if (user.role === 'guest') return json(res,403,{error:'ผู้เข้าชมไม่สามารถดาวน์โหลดได้'});
+    let body=''; req.setEncoding('utf8'); req.on('data', c => { body += c; if (body.length > 10000) req.destroy(); });
+    req.on('end', async () => {
+      try {
+        const { videoId } = JSON.parse(body || '{}');
+        if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) throw new Error('videoId ไม่ถูกต้อง');
+        const libraryRoot = process.env.KARAOKE_LIBRARY_ROOT || path.join(os.homedir(), 'Karaoke', 'Songs');
+        const outDir = path.join(libraryRoot, 'YouTube');
+        fs.mkdirSync(outDir, { recursive: true });
+        const yt = path.join(__dirname, 'tools', 'yt-dlp', 'yt-dlp.exe');
+        if (!fs.existsSync(yt)) throw new Error('ไม่พบ yt-dlp');
+        const url = `https://www.youtube.com/watch?v=${videoId}`;
+        const args = ['--no-playlist','--restrict-filenames','--ffmpeg-location', localFfmpeg, '-f', 'bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best', '--merge-output-format', 'mp4', '-o', path.join(outDir, '%(title)s.%(ext)s'), url];
+        await new Promise((resolve, reject) => {
+          const child = spawn(yt, args, { windowsHide: true, stdio: ['ignore','pipe','pipe'] });
+          let err=''; child.stderr.on('data', d => { err += d; });
+          child.on('error', reject);
+          child.on('close', code => { if (code !== 0) reject(new Error(err.slice(-500) || `yt-dlp exit ${code}`)); else resolve(); });
+        });
+        return json(res, 200, { ok: true, folder: 'YouTube' });
+      } catch (e) { return json(res, 500, { error: e.message }); }
+    });
+    return;
+  }
+    if (pathname === '/api/youtube-search') {
     if(user.role==='guest')return json(res,403,{error:'ผู้เข้าชมไม่สามารถค้นหา YouTube ได้'});
     const query = new URL(req.url, `http://${req.headers.host}`).searchParams.get('q')?.trim();
     if (!youtubeKey) { res.writeHead(503, {'Content-Type':'application/json; charset=utf-8'}); return res.end(JSON.stringify({error:'ยังไม่ได้ตั้งค่า YOUTUBE_API_KEY'})); }
@@ -147,5 +174,119 @@ server.on('error', error => {
     throw error;
   }
 });
+
+function readTunnelSettings() {
+  const configPath = path.join(root, 'online-config.json');
+  const config = fs.existsSync(configPath) ? JSON.parse(fs.readFileSync(configPath, 'utf8')) : {};
+  const cloudflareConfig = path.join(os.homedir(), '.cloudflared', 'config.yml');
+  let tunnelName = 'karaoke';
+  let hostname = '';
+  if (fs.existsSync(cloudflareConfig)) {
+    const text = fs.readFileSync(cloudflareConfig, 'utf8');
+    tunnelName = text.match(/^tunnel:\s*(\S+)/m)?.[1] || tunnelName;
+    hostname = text.match(/hostname:\s*(\S+)/m)?.[1] || '';
+  }
+  hostname = process.env.KARAOKE_PUBLIC_HOSTNAME || config.publicHostname || hostname;
+  return {
+    webhook: String(config.discordWebhook || process.env.DISCORD_WEBHOOK_URL || '').trim(),
+    cloudflared: process.env.CLOUDFLARED_PATH || 'C:\\Program Files (x86)\\cloudflared\\cloudflared.exe',
+    tunnelName,
+    hostname: hostname.replace(/^https?:\/\//, '').replace(/\/+$/, '')
+  };
+}
+
+async function namedTunnelReady(hostname) {
+  if (!hostname) return false;
+  try {
+    const names = await resolveCname(hostname);
+    return names.some(name => /\.cfargotunnel\.com\.?$/i.test(name));
+  } catch {
+    return false;
+  }
+}
+
+async function startTunnel(port) {
+  const settings = readTunnelSettings();
+  if (!settings.webhook.startsWith('https://discord.com/api/webhooks/')) { console.error('Missing Discord webhook; tunnel not started.'); return; }
+  if (!fs.existsSync(settings.cloudflared)) { console.error(`cloudflared not found: ${settings.cloudflared}`); return; }
+  let mode = String(process.env.KARAOKE_TUNNEL_MODE || 'auto').toLowerCase();
+  if (!['auto', 'named', 'quick'].includes(mode)) mode = 'auto';
+  if (mode === 'auto') mode = await namedTunnelReady(settings.hostname) ? 'named' : 'quick';
+  if (mode === 'named' && !settings.hostname) mode = 'quick';
+  const statePath = path.join(root, 'online-tunnel-state.json');
+  let state = {};
+  try { state = JSON.parse(fs.readFileSync(statePath, 'utf8')); } catch {}
+  let currentChild = null;
+  console.log(`[${new Date().toISOString()}] Tunnel mode: ${mode}${mode === 'named' ? ` (${settings.hostname})` : ''}`);
+
+  async function announce(url) {
+    const link = `${url.replace(/\/+$/, '')}/karaoke-player/`;
+    const content = `🎵 HOMYAI PLAYER ออนไลน์แล้ว\n[HOMYAI PLAYER](${link})`;
+    const body = JSON.stringify({ content });
+    const headers = { 'Content-Type': 'application/json' };
+    try {
+      if (state.messageId) {
+        const edit = await fetch(`${settings.webhook}/messages/${state.messageId}`, { method: 'PATCH', headers, body });
+        if (edit.ok || ![401, 403, 404].includes(edit.status)) { console.log(`[${new Date().toISOString()}] Discord updated ${edit.status} -> ${link}`); return; }
+        console.warn(`[${new Date().toISOString()}] Discord edit failed (${edit.status}), creating a new message`);
+      }
+      const response = await fetch(`${settings.webhook}?wait=true`, { method: 'POST', headers, body });
+      const data = await response.json().catch(() => null);
+      if (response.ok && data?.id) {
+        state.messageId = data.id;
+        try { fs.writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8'); } catch {}
+        console.log(`[${new Date().toISOString()}] Discord created ${response.status} -> ${link}`);
+      } else {
+        console.error(`[${new Date().toISOString()}] Discord create failed ${response.status}: ${JSON.stringify(data)}`);
+      }
+    } catch (error) {
+      console.error(`[${new Date().toISOString()}] Discord notify failed: ${error.message}`);
+    }
+  }
+
+  function run() {
+    let args;
+    if (mode === 'named') {
+      args = ['tunnel', '--no-autoupdate', 'run', settings.tunnelName];
+    } else {
+      // Ignore ~/.cloudflared/config.yml (its credentials break account-less Quick Tunnels).
+      const quickConfig = path.join(root, 'runtime', 'cloudflared-quick.yml');
+      fs.mkdirSync(path.dirname(quickConfig), { recursive: true });
+      if (!fs.existsSync(quickConfig)) fs.writeFileSync(quickConfig, '# Empty config for Cloudflare Quick Tunnel\n', 'utf8');
+      args = ['tunnel', '--no-autoupdate', '--config', quickConfig, '--url', `http://127.0.0.1:${port}`];
+    }
+    const child = spawn(settings.cloudflared, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    currentChild = child;
+    let announcedUrl = mode === 'named' ? `https://${settings.hostname}` : '';
+    let buffered = '';
+    if (announcedUrl) announce(announcedUrl);
+    const consume = chunk => {
+      const text = chunk.toString().replace(/\x1B\[[0-9;]*[A-Za-z]/g, '').replace(/\r/g, '');
+      process.stdout.write(text);
+      buffered = (buffered + text).slice(-8000);
+      if (!announcedUrl) {
+        const match = buffered.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/i);
+        if (match) { announcedUrl = match[0]; announce(match[0]); }
+      }
+    };
+    child.stdout.on('data', consume);
+    child.stderr.on('data', consume);
+    child.on('error', error => console.error(`[${new Date().toISOString()}] cloudflared error: ${error.message}`));
+    child.on('exit', code => {
+      if (currentChild !== child) return;
+      currentChild = null;
+      console.error(`[${new Date().toISOString()}] cloudflared exited (${code}), retrying in 5s`);
+      setTimeout(run, 5000);
+    });
+  }
+
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.on(signal, () => { try { currentChild?.kill(); } catch {} process.exit(0); });
+  }
+  process.on('exit', () => { try { currentChild?.kill(); } catch {} });
+  run();
+}
+
 let candidatePort = port;
 listen(candidatePort);
+startTunnel(candidatePort);

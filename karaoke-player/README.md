@@ -31,7 +31,7 @@ node server.mjs
 
 หากไม่ตั้งค่า API โปรแกรมยังค้นหาเพลงในเครื่องและคลังบนเซิร์ฟเวอร์ได้ โดยไม่ดาวน์โหลดหรือแก้ไขไฟล์ต้นฉบับ
 
-เพลง YouTube เพิ่มได้จากผลการค้นหาในโหมด YouTube (ต้องตั้งค่า API key) ไม่มีช่องวางลิงก์ YouTube แยกต่างหาก
+เพลง YouTube เพิ่มได้จากผลการค้นหาในโหมด YouTube (ต้องตั้งค่า API key) ไม่มีช่องวางลิงก์ YouTube แยกต่างหาก สมาชิก/แอดมินกดปุ่ม `⋯` → **⬇ ดาวน์โหลด** ในผลค้นหาได้ (guest ไม่เห็น) ระบบใช้ `tools/yt-dlp/yt-dlp.exe` รวมกับ FFmpeg ที่พกมา บันทึกเป็น MP4 ในโฟลเดอร์ `YouTube` ใต้คลังหลัก แล้วกด **อัปเดตคลังเพลงเซิร์ฟเวอร์** เพื่อให้เห็นในรายการ
 
 โหมดค้นหาเริ่มต้นค้นหาเพลงที่เลือกในเครื่องและคลังบนเซิร์ฟเวอร์ก่อน และเรียก YouTube เฉพาะเมื่อไม่พบ หากต้องการดูผล YouTube แม้พบเพลงในเครื่องให้เลือกโหมด YouTube
 
@@ -126,11 +126,11 @@ YouTube: iframe เป็น cross-origin จึงวัดความดั�
 { "discordWebhook": "https://discord.com/api/webhooks/..." }
 ```
 
-2. รันเซิร์ฟเวอร์หลักถ้ายังไม่รัน: `node server.mjs`
+2. รันเซิร์ฟเวอร์หลัก: `node server.mjs` (หรือ `start.bat`) — เซิร์ฟเวอร์จะสตาร์ท tunnel ให้เอง ไม่ต้องรัน `online-tunnel.mjs` แยก (สคริปต์เดิมยังใช้รันเองได้ถ้าต้องการ)
 
-3. รัน tunnel: `node online-tunnel.mjs`
+เซิร์ฟเวอร์เลือกโหมดอัตโนมัติ: ถ้า hostname ใน `~/.cloudflared/config.yml` (หรือ `KARAOKE_PUBLIC_HOSTNAME`) มี CNAME ไปยัง `*.cfargotunnel.com` จะใช้ **named tunnel** และประกาศลิงก์ถาวร เช่น `https://qd.je/karaoke-player/` มิเช่นนั้นจะใช้ **Quick Tunnel** ชั่วคราว `https://xxxx.trycloudflare.com/karaoke-player/` บังคับโหมดได้ด้วย `KARAOKE_TUNNEL_MODE=named|quick|auto` ข้อความ Discord ถูกแก้ใน message เดิมทุกครั้งที่ restart ให้เป็น 2 บรรทัด: `🎵 HOMYAI PLAYER ออนไลน์แล้ว` แล้วตามด้วย `[HOMYAI PLAYER](ลิงก์ใหม่)` ถ้า cloudflared ออกจะเชื่อมใหม่ทุก 5 วินาทีและอัปเดตลิงก์ใหม่ ไอดีข้อความเก็บใน `online-tunnel-state.json` ซึ่งถูก `.gitignore` อยู่
 
-โปรแกรมจะสร้างลิงก์ `https://xxxx.trycloudflare.com/karaoke-player/` และเขียนทับข้อความเดิมใน Discord ให้เป็น `[HOMYAI PLAYER](ลิงก์ใหม่)` ทุกครั้งที่มีการรีสตาร์ท tunnel (ข้อความในแชทจะไม่ทับซ้อน) ถ้า cloudflared ออกจะพยายามเชื่อมใหม่ทุก 5 วินาที และอัปเดตลิงก์ในข้อความเดิมอัตโนมัติ ไอดีข้อความเก็บไว้ใน `online-tunnel-state.json` ซึ่งถูก `.gitignore` อยู่
+หมายเหตุ DNS: named tunnel จะใช้ได้ก็ต่อเมื่อ public DNS ของ hostname เป็น CNAME ไปยัง `<tunnel-id>.cfargotunnel.com` (หรือ nameserver ถูกมอบให้ Cloudflare) ถ้าเป็น A record ชี้ IP อื่น เช่นกรณี `qd.je` ที่ยังชี้ไป DPDNS โหมด auto จะสลับไป Quick Tunnel ให้ทันที
 
 รีโมทมือถือใช้ผ่านลิงก์นี้ได้: เปิดเพลเยอร์/จอเล่นเพลงด้วยลิงก์ออนไลน์ แล้วกดปุ่ม QR บนหน้านั้น (QR จะชี้กลับมาลิงก์ https เดิม ไม่ใช่ IP LAN) มือถือแค่สแกนและเปิดหน้า `/karaoke-player/remote.html` ก็ควบคุมได้จากนอกบ้าน การค้นหา YouTube ผ่านรีโมทต้องเข้าสู่ระบบบนลิงก์ออนไลน์ก่อนกด QR เพื่อให้ได้โทเค็นจับคู่
 

@@ -177,7 +177,23 @@ function songCard(song, inQueue = false) {
   const article = document.createElement('article'); article.className = 'song-item';
   const folder = serverFolder(song);
   const selectable = !inQueue && ['server','youtube'].includes(song.source) && state.user?.role !== 'guest';
-  article.innerHTML = `<div class="song-main">${selectable ? '<label class="playlist-check" title="เลือกเพื่อเพิ่มเข้าเพลย์ลิสต์"><input type="checkbox" aria-label="เลือกเพลงเพื่อเพิ่มเข้าเพลย์ลิสต์"></label>' : ''}<img class="song-thumb" aria-hidden="true"><div class="song-copy"><div class="song-heading">${sourceBadge(song.source)}${folder ? `<span class="folder-badge">📁 ${escapeText(folder)}</span>` : ''}<strong class="song-title">${escapeText(song.title)}</strong></div><span class="song-meta">${escapeText(song.meta || (song.source === 'youtube' ? 'ลิงก์ออนไลน์' : song.code || 'ไฟล์ในเครื่อง'))}</span></div></div><div class="song-actions">${inQueue ? '<button class="remove-queue">ลบ</button>' : '<button class="play-now">เล่น</button><button class="add-queue">+ คิว</button>'}${['server','youtube'].includes(song.source)&&state.user?.role!=='guest'?'<button class="save-playlist">+ เพลย์ลิสต์</button>':''}</div>`;
+  article.innerHTML = `<div class="song-main">${selectable ? '<label class="playlist-check" title="เลือกเพื่อเพิ่มเข้าเพลย์ลิสต์"><input type="checkbox" aria-label="เลือกเพลงเพื่อเพิ่มเข้าเพลย์ลิสต์"></label>' : ''}<img class="song-thumb" aria-hidden="true"><div class="song-copy"><div class="song-heading">${sourceBadge(song.source)}${folder ? `<span class="folder-badge">📁 ${escapeText(folder)}</span>` : ''}<strong class="song-title">${escapeText(song.title)}</strong></div><span class="song-meta">${escapeText(song.meta || (song.source === 'youtube' ? 'ลิงก์ออนไลน์' : song.code || 'ไฟล์ในเครื่อง'))}</span></div></div><div class="song-actions">${inQueue ? '<button class="remove-queue">ลบ</button>' : '<button class="add-queue">+ คิว</button>'}<details class="song-menu"><summary class="song-menu-btn">⋯</summary><div class="song-menu-items">${inQueue ? '' : '<button class="play-now">เล่น</button>'}${['server','youtube'].includes(song.source)&&state.user?.role!=='guest'?'<button class="save-playlist">+ เพลย์ลิสต์</button>':''}${song.source==='youtube'&&state.user?.role!=='guest'?'<button class="download-youtube">⬇ ดาวน์โหลด</button>':''}</div></details></div>`;
+
+  article.querySelector('.download-youtube')?.addEventListener('click', async () => {
+    const btn = article.querySelector('.download-youtube');
+    if (btn) { btn.disabled = true; btn.textContent = 'กำลังดาวน์โหลด...'; }
+    try {
+      const id = youtubeVideoId(song.url);
+      const r = await fetch('/api/youtube-download', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ videoId: id, title: song.title }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'ดาวน์โหลดไม่สำเร็จ');
+      if (btn) btn.textContent = 'ดาวน์โหลดแล้ว';
+      alert('ดาวน์โหลดเสร็จ — กด "อัปเดตคลังเพลงเซิร์ฟเวอร์" เพื่อเห็นในรายการ');
+    } catch (e) {
+      if (btn) { btn.disabled = false; btn.textContent = '⬇ ดาวน์โหลด'; }
+      alert(e.message);
+    }
+  });
   attachThumbnail(song, article.querySelector('.song-thumb'));
   if (selectable) {
     const box = article.querySelector('.playlist-check input');
