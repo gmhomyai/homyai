@@ -7,11 +7,32 @@ let state = {}, catalog = [], online = [], results = [], sessionUser = null;
 let mode = 'both', searchTimer = null, lastQuery = '', noticeUntil = 0;
 let currentId = null, localActive = false, localMedia = null;
 let nextSong = null, queueSig = '', resultsSig = '', nowSig = '';
+let activeView = 'playing', resultHint = 'แตะหน้าปกเพื่อเล่น · กด ＋ คิวเพื่อเพิ่มเข้าคิว';
 
 function notice(text) { $('mobileStatus').textContent = text; noticeUntil = Date.now() + 4000; }
 function youtubeId(url) { return String(url || '').match(/(?:v=|youtu\.be\/|shorts\/)([\w-]{6,})/i)?.[1] || null; }
-function thumb(song) { const id = song?.source === 'youtube' ? youtubeId(song.url || '') : null; return id ? `https://img.youtube.com/vi/${id}/mqdefault.jpg` : placeholder; }
+function cover(song) {
+  const id = song?.source === 'youtube' ? youtubeId(song.url || '') : null;
+  if (id) return `https://img.youtube.com/vi/${id}/mqdefault.jpg`;
+  const label = ([...String(song?.title || '♪').trim()][0] || '♪').replace(/[<>&"']/g, '');
+  const hue = [...String(song?.id || '')].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % 360;
+  return 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="hsl(${hue},62%,32%)"/><stop offset="1" stop-color="hsl(${(hue + 45) % 360},58%,16%)"/></linearGradient></defs><rect width="240" height="160" fill="url(#g)"/><circle cx="205" cy="26" r="40" fill="#ffffff10"/><text x="120" y="108" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="78" font-weight="700">${label}</text></svg>`);
+}
+function thumb(song) { return cover(song); }
 function withParams(file) { const p = new URLSearchParams(); if (room) p.set('room', room); if (token) p.set('token', token); const qs = p.toString(); return file + (qs ? '?' + qs : ''); }
+
+function showView(name) {
+  activeView = name === 'picker' ? 'picker' : 'playing';
+  $('viewPlaying').classList.toggle('hidden', activeView !== 'playing');
+  $('viewPicker').classList.toggle('hidden', activeView !== 'picker');
+  $('viewPlay').classList.toggle('active', activeView === 'playing');
+  $('viewPick').classList.toggle('active', activeView === 'picker');
+  $('viewPlay').setAttribute('aria-selected', String(activeView === 'playing'));
+  $('viewPick').setAttribute('aria-selected', String(activeView === 'picker'));
+  $('mobileTitle').textContent = activeView === 'picker' ? 'เลือกเพลง + ค้นหา' : 'หน้าจอเล่นเพลง';
+  if (activeView === 'picker' && !$('mobileSearch').value.trim()) { results = catalog.slice(0, 60); resultHint = 'แตะหน้าปกเพื่อเล่น · กด ＋ คิวเพื่อเพิ่มเข้าคิว'; renderResults(); }
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 async function checkSession() {
   try { const r = await fetch('/api/remote/session', { cache: 'no-store' }); sessionUser = r.ok ? (await r.json()).user : null; }
@@ -40,6 +61,7 @@ async function refresh() {
     catalog = state.catalog || [];
     if (Date.now() > noticeUntil) $('mobileStatus').textContent = 'เชื่อมต่อแล้ว';
     renderNow(); renderBanner(); renderQueue();
+    if (activeView === 'picker' && !$('mobileSearch').value.trim()) { results = catalog.slice(0, 60); renderResults(); }
   } catch {
     if (Date.now() > noticeUntil) $('mobileStatus').textContent = 'เชื่อมต่อไม่ได้';
   }
@@ -126,42 +148,93 @@ function renderQueue() {
   ])));
 }
 
+function songCard(song) {
+  const card = document.createElement('article');
+  card.className = 'song-card';
+  const hit = document.createElement('button');
+  hit.type = 'button';
+  hit.className = 'song-card-hit';
+  hit.title = 'เล่นเพลงนี้ตอนนี้';
+  const image = document.createElement('img');
+  image.className = 'song-card-cover';
+  image.src = cover(song);
+  image.loading = 'lazy';
+  image.alt = '';
+  const copy = document.createElement('span');
+  copy.className = 'song-card-copy';
+  const title = document.createElement('strong');
+  title.className = 'song-card-title';
+  title.textContent = song.title || 'ไม่ทราบชื่อเพลง';
+  const badges = document.createElement('span');
+  badges.className = 'song-card-badges';
+  const badge = document.createElement('span');
+  badge.className = 'source-badge ' + (song.source === 'youtube' ? 'youtube' : 'local');
+  badge.textContent = (song.source || 'server').toUpperCase();
+  badges.append(badge);
+  if (song.folder) { const f = document.createElement('span'); f.className = 'folder-badge'; f.textContent = '📁 ' + song.folder; badges.append(f); }
+  const meta = document.createElement('small');
+  meta.textContent = song.meta || '';
+  copy.append(title, badges, meta);
+  hit.append(image, copy);
+  hit.onclick = () => { act('play', song); showView('playing'); };
+  const actions = document.createElement('div');
+  actions.className = 'song-card-actions';
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'card-play';
+  play.textContent = '▶ เล่น';
+  play.onclick = () => { act('play', song); showView('playing'); };
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.textContent = '＋ คิว';
+  add.onclick = () => { act('add', song); notice('เพิ่มเข้าคิวแล้ว'); };
+  actions.append(play, add);
+  card.append(hit, actions);
+  return card;
+}
+
 function renderResults() {
   const sig = results.map(s => s.id).join('|');
   if (sig === resultsSig) return;
   resultsSig = sig;
   const root = $('mobileResults');
   root.replaceChildren();
-  if (!results.length) { root.append(emptyList('พิมพ์ชื่อเพลงแล้วกดค้นหา')); return; }
-  results.forEach((s, i) => root.append(row(s, i, [
-    { label: '▶', title: 'เล่นตอนนี้', className: 'row-play', onClick: () => act('play', s) },
-    { label: '+ คิว', title: 'เพิ่มเข้าคิว', onClick: () => act('add', s) }
-  ])));
+  $('resultCount').textContent = String(results.length);
+  $('pickerHint').textContent = resultHint;
+  if (!results.length) { root.append(emptyList('ไม่พบเพลง · ลองค้นหาชื่ออื่น')); return; }
+  results.forEach(s => root.append(songCard(s)));
 }
 
 async function runSearch() {
   const q = $('mobileSearch').value.trim();
-  if (!q) { online = []; lastQuery = ''; results = catalog.slice(0, 30); renderResults(); return; }
+  if (!q) { online = []; lastQuery = ''; results = catalog.slice(0, 60); resultHint = 'แตะหน้าปกเพื่อเล่น · กด ＋ คิวเพื่อเพิ่มเข้าคิว'; renderResults(); return; }
   const local = catalog.filter(s => `${s.title || ''} ${s.meta || ''}`.toLowerCase().includes(q.toLowerCase()));
-  if (q === lastQuery && online.length) { results = [...local, ...online]; renderResults(); return; }
-  if (mode === 'both' && local.length) { online = []; lastQuery = ''; results = local.slice(0, 60); renderResults(); return; }
+  if (q === lastQuery && online.length) { results = [...local, ...online]; resultHint = `ผลค้นหา "${q}" จากคลังและ YouTube`; renderResults(); return; }
+  if (mode === 'both' && local.length) {
+    online = []; lastQuery = ''; results = local.slice(0, 60);
+    resultHint = `พบ ${results.length} เพลงในคลัง · เปลี่ยนเป็น YouTube เท่านั้นเพื่อดูผลจาก YouTube`;
+    renderResults(); return;
+  }
   if (!token) {
     results = local.slice(0, 60);
-    notice('สแกน QR ใหม่จากหน้าควบคุมที่ล็อกอินเพื่อค้นหา YouTube');
+    resultHint = 'สแกน QR ใหม่จากหน้าควบคุมที่ล็อกอินเพื่อค้นหา YouTube';
+    notice(resultHint);
     renderResults();
     return;
   }
   try {
     const r = await fetch(`/api/remote/search?q=${encodeURIComponent(q)}&token=${encodeURIComponent(token)}`);
     const d = await r.json();
-    if (!r.ok) { results = local.slice(0, 60); notice(d.error || 'ค้นหา YouTube ไม่ได้'); renderResults(); return; }
+    if (!r.ok) { results = local.slice(0, 60); resultHint = d.error || 'ค้นหา YouTube ไม่ได้'; notice(resultHint); renderResults(); return; }
     online = (d.items || []).map(x => ({ id: `youtube:${x.id}`, source: 'youtube', title: x.title, meta: `${x.channelTitle} · YouTube`, url: `https://www.youtube.com/watch?v=${x.id}` }));
     results = [...local, ...online];
     lastQuery = q;
+    resultHint = `ผลค้นหา "${q}" · ${results.length} เพลง${Number.isFinite(d.points) ? ` · แต้มคงเหลือ ${d.points}` : ''}`;
     if (Number.isFinite(d.points)) notice(`ค้นหา YouTube แล้ว · แต้มคงเหลือ ${d.points}`);
   } catch (error) {
     results = local.slice(0, 60);
-    notice('ค้นหา YouTube ไม่ได้: ' + error.message);
+    resultHint = 'ค้นหา YouTube ไม่ได้: ' + error.message;
+    notice(resultHint);
   }
   renderResults();
 }
@@ -217,6 +290,34 @@ async function toggleLocal() {
   updateLocalButton();
   media.play().catch(() => {});
 }
+
+$('viewPlay').onclick = () => showView('playing');
+$('viewPick').onclick = () => showView('picker');
+$('pickerBack').onclick = () => showView('playing');
+
+let swipeStart = null;
+document.addEventListener('touchstart', event => {
+  if (event.touches.length !== 1) { swipeStart = null; return; }
+  const point = event.touches[0];
+  const target = point.target instanceof Element ? point.target : null;
+  if (target && target.closest('input, textarea, select, .mobile-list')) { swipeStart = null; return; }
+  swipeStart = { x: point.clientX, y: point.clientY };
+}, { passive: true });
+document.addEventListener('touchend', event => {
+  if (!swipeStart) return;
+  const point = event.changedTouches[0];
+  const dx = point.clientX - swipeStart.x;
+  const dy = point.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+  if (dx > 0 && activeView === 'playing') showView('picker');
+  else if (dx < 0 && activeView === 'picker') showView('playing');
+}, { passive: true });
+document.addEventListener('keydown', event => {
+  if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
+  if (event.key === 'ArrowRight' && activeView === 'playing') showView('picker');
+  if (event.key === 'ArrowLeft' && activeView === 'picker') showView('playing');
+});
 
 $('mobileRemoteLink').href = withParams('remote.html');
 $('ctrlPlayLabel').textContent = 'เล่น/หยุด';

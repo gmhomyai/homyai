@@ -9,10 +9,16 @@
 </head>
 <body>
 <main class="mobile-shell">
+  <nav class="mobile-tabs" role="tablist" aria-label="หน้าของตัวเล่น">
+    <button id="viewPlay" class="mobile-tab active" type="button" role="tab" aria-selected="true">🎵 กำลังเล่น</button>
+    <button id="viewPick" class="mobile-tab" type="button" role="tab" aria-selected="false">🔎 เลือกเพลง</button>
+  </nav>
+  <p class="mobile-swipe-hint">ปัดขวาเพื่อเลือกเพลง · ปัดซ้ายเพื่อกลับ</p>
+
   <header class="mobile-top">
     <div>
       <p class="eyebrow">HOMYAI PLAYER · MOBILE</p>
-      <h1>หน้าจอเล่นเพลง</h1>
+      <h1 id="mobileTitle">หน้าจอเล่นเพลง</h1>
     </div>
     <div class="mobile-top-actions">
       <a class="discord-link" href="https://discord.gg/8XVtpqNYt" target="_blank" rel="noopener">Discord</a>
@@ -22,69 +28,75 @@
 
   <div id="mobileStatus" class="mobile-status" role="status">กำลังเชื่อมต่อ...</div>
 
-  <section class="mobile-stage panel" id="mobileStage" aria-label="วิดีโอที่กำลังเล่น">
-    <div id="mobileMedia" class="mobile-media"></div>
-    <div id="stageEmpty" class="mobile-stage-empty">
-      <span class="mobile-stage-note">♪</span>
-      <strong>ยังไม่มีเพลงที่กำลังเล่น</strong>
-      <small>เลือกเพลงจากคิว หรือค้นหาเพลงด้านล่าง</small>
-    </div>
-    <div id="nextBanner" class="mobile-next hidden" aria-live="polite">
-      <img id="nextThumb" class="mobile-next-thumb" alt="">
-      <div class="mobile-next-copy">
-        <span class="mobile-next-label">เพลงต่อไปในคิว</span>
-        <strong id="nextTitle" class="mobile-next-title"></strong>
-        <span id="nextMeta" class="mobile-next-meta"></span>
+  <div id="viewPlaying" class="mobile-view">
+    <section class="mobile-stage panel" id="mobileStage" aria-label="วิดีโอที่กำลังเล่น">
+      <div id="mobileMedia" class="mobile-media"></div>
+      <div id="stageEmpty" class="mobile-stage-empty">
+        <span class="mobile-stage-note">♪</span>
+        <strong>ยังไม่มีเพลงที่กำลังเล่น</strong>
+        <small>ปัดขวา หรือกด 🔎 เลือกเพลงด้านบนเพื่อเริ่มเล่น</small>
       </div>
-      <div class="mobile-next-actions">
-        <button id="nextUp" type="button" title="เลื่อนขึ้น">▲</button>
-        <button id="nextDown" type="button" title="เลื่อนลง">▼</button>
-        <button id="nextPlay" type="button" title="เล่นเพลงนี้ตอนนี้">▶</button>
+      <div id="nextBanner" class="mobile-next hidden" aria-live="polite">
+        <img id="nextThumb" class="mobile-next-thumb" alt="">
+        <div class="mobile-next-copy">
+          <span class="mobile-next-label">เพลงต่อไปในคิว</span>
+          <strong id="nextTitle" class="mobile-next-title"></strong>
+          <span id="nextMeta" class="mobile-next-meta"></span>
+        </div>
+        <div class="mobile-next-actions">
+          <button id="nextUp" type="button" title="เลื่อนขึ้น">▲</button>
+          <button id="nextDown" type="button" title="เลื่อนลง">▼</button>
+          <button id="nextPlay" type="button" title="เล่นเพลงนี้ตอนนี้">▶</button>
+        </div>
       </div>
-    </div>
-    <button id="localPlay" class="mobile-stage-play hidden" type="button">▶ เล่นในเครื่องนี้</button>
-  </section>
+      <button id="localPlay" class="mobile-stage-play hidden" type="button">▶ เล่นในเครื่องนี้</button>
+    </section>
 
-  <section class="mobile-now panel">
-    <img id="nowThumb" class="mobile-now-thumb" alt="">
-    <div class="mobile-now-copy">
-      <div class="mobile-now-badges">
-        <span id="nowBadge" class="source-badge local">SERVER</span>
-        <span id="nowFolder" class="folder-badge hidden"></span>
+    <section class="mobile-now panel">
+      <img id="nowThumb" class="mobile-now-thumb" alt="">
+      <div class="mobile-now-copy">
+        <div class="mobile-now-badges">
+          <span id="nowBadge" class="source-badge local">SERVER</span>
+          <span id="nowFolder" class="folder-badge hidden"></span>
+        </div>
+        <strong id="nowTitle" class="mobile-now-title">ยังไม่มีเพลง</strong>
+        <span id="nowMeta" class="mobile-now-meta">รอการเชื่อมต่อ...</span>
       </div>
-      <strong id="nowTitle" class="mobile-now-title">ยังไม่มีเพลง</strong>
-      <span id="nowMeta" class="mobile-now-meta">รอการเชื่อมต่อ...</span>
-    </div>
-  </section>
+    </section>
 
-  <nav class="mobile-controls" aria-label="ควบคุมการเล่น">
-    <button id="ctrlPrev" type="button" aria-label="เพลงก่อนหน้า">⏮<small>ก่อนหน้า</small></button>
-    <button id="ctrlPlay" type="button" aria-label="เล่นหรือหยุด">⏯<small id="ctrlPlayLabel">จอทีวี</small></button>
-    <button id="ctrlNext" type="button" aria-label="เพลงถัดไป">⏭<small>ข้าม</small></button>
-    <button id="ctrlVolDown" type="button" aria-label="ลดเสียง">−<small>เสียง</small></button>
-    <button id="ctrlVolUp" type="button" aria-label="เพิ่มเสียง">＋<small>เสียง</small></button>
-  </nav>
+    <nav class="mobile-controls" aria-label="ควบคุมการเล่น">
+      <button id="ctrlPrev" type="button" aria-label="เพลงก่อนหน้า">⏮<small>ก่อนหน้า</small></button>
+      <button id="ctrlPlay" type="button" aria-label="เล่นหรือหยุด">⏯<small id="ctrlPlayLabel">จอทีวี</small></button>
+      <button id="ctrlNext" type="button" aria-label="เพลงถัดไป">⏭<small>ข้าม</small></button>
+      <button id="ctrlVolDown" type="button" aria-label="ลดเสียง">−<small>เสียง</small></button>
+      <button id="ctrlVolUp" type="button" aria-label="เพิ่มเสียง">＋<small>เสียง</small></button>
+    </nav>
 
-  <section class="mobile-panel panel">
-    <div class="mobile-panel-head">
-      <h2>คิวเพลง <span id="queueCount" class="count-badge">0</span></h2>
-      <button id="clearQueue" class="text-button" type="button">ล้างคิว</button>
-    </div>
-    <div id="mobileQueue" class="mobile-list"></div>
-  </section>
+    <section class="mobile-panel panel">
+      <div class="mobile-panel-head">
+        <h2>คิวเพลง <span id="queueCount" class="count-badge">0</span></h2>
+        <button id="clearQueue" class="text-button" type="button">ล้างคิว</button>
+      </div>
+      <div id="mobileQueue" class="mobile-list"></div>
+    </section>
+  </div>
 
-  <section class="mobile-panel panel">
-    <div class="mobile-panel-head">
-      <h2>ค้นหาเพลง</h2>
-      <button id="searchMode" class="button ghost" type="button" data-mode="both">คลัง + YouTube</button>
-    </div>
-    <label class="mobile-search">
-      <span>⌕</span>
-      <input id="mobileSearch" type="search" placeholder="ชื่อเพลง หรือค้นหา YouTube" autocomplete="off">
-      <button id="searchNow" class="button primary" type="button">ค้นหา</button>
-    </label>
-    <div id="mobileResults" class="mobile-list"></div>
-  </section>
+  <div id="viewPicker" class="mobile-view hidden">
+    <section class="mobile-panel panel mobile-picker">
+      <div class="mobile-panel-head">
+        <h2>เลือกเพลง <span id="resultCount" class="count-badge">0</span></h2>
+        <button id="searchMode" class="button ghost" type="button" data-mode="both">คลัง + YouTube</button>
+      </div>
+      <label class="mobile-search">
+        <span>⌕</span>
+        <input id="mobileSearch" type="search" placeholder="ชื่อเพลง หรือค้นหา YouTube" autocomplete="off">
+        <button id="searchNow" class="button primary" type="button">ค้นหา</button>
+      </label>
+      <p id="pickerHint" class="mobile-hint">แตะหน้าปกเพื่อเล่น · กด ＋ คิวเพื่อเพิ่มเข้าคิว</p>
+      <div id="mobileResults" class="mobile-cover-grid"></div>
+      <button id="pickerBack" class="button ghost mobile-picker-back" type="button">← กลับไปหน้ากำลังเล่น</button>
+    </section>
+  </div>
 
   <footer class="mobile-footer">
     <span id="sessionInfo">เปิดได้โดยไม่ต้องล็อกอิน</span>
