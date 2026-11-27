@@ -50,6 +50,17 @@ const server = http.createServer(async(req,res)=>{
   let pathname;try{pathname=decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);}catch{return json(res,400,{error:'Bad request'});}
   const visitPages=new Set(['/account','/account/','/account/password','/account/password/','/karaoke-player','/karaoke-player/','/karaoke-player/index.html','/karaoke-player/player.html','/karaoke-player/remote.html','/karaoke-player/mobile.html','/karaoke-player/setup.html','/admin','/admin/']);
   if(req.method==='GET'&&visitPages.has(pathname))recordVisit(req).catch(()=>{});
+  // Phones opening the main link land straight on the mobile player.
+  // ?desktop=1 forces the desktop/control page on a phone.
+  if(req.method==='GET'&&['/karaoke-player','/karaoke-player/','/karaoke-player/index.html'].includes(pathname)){
+    const requestUrl=new URL(req.url,`http://${req.headers.host}`);
+    const mobile=/Android|iPhone|iPad|iPod|Mobile|Windows Phone/i.test(String(req.headers['user-agent']||''));
+    if(mobile&&requestUrl.searchParams.get('desktop')!=='1'){
+      requestUrl.pathname='/karaoke-player/mobile.html';
+      res.writeHead(303,{'Location':requestUrl.pathname+requestUrl.search,'Cache-Control':'no-store','Vary':'User-Agent'});
+      return res.end();
+    }
+  }
   try{if(await handleAccount(req,res,pathname))return;}catch{ return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'}); }
   let user;try{user=await authenticatedUser(req);}catch{return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'});}
   const publicRemote = (req.method==='GET'&&publicRemoteGet.has(pathname)) || (req.method==='POST'&&pathname==='/api/remote/action');
