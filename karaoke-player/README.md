@@ -116,6 +116,20 @@ YouTube: iframe เป็น cross-origin จึงวัดความดั�
 
 คียเสียงใช้ `playbackRate` จึงเปลี่ยนความเร็วเพลงด้วย สำหรับไฟล์ในเครื่อง/คลังเซิร์ฟเวอร์ได้ทุก 1 semitone แต่ YouTube iframe รองรับเฉพาะความเร็ว 0.25/0.5/0.75/1/1.25/1.5/2 เท่า ระบบจะเลือกค่าที่ใกล้เคียงที่สุดให้
 
+## รันเบื้องหลังแบบไม่มีหน้าต่าง + auto-restart
+
+Task Scheduler ชื่อ **HomYai Karaoke Server** (ซ่อนไว้, สตาร์ทตอนล็อกอิน, ปิด `AllowHardTerminate`) จะรัน `karaoke-watchdog.vbs` แบบไม่มีหน้าต่าง ตัว watchdog เช็คทุก 5 วินาทีว่ามี `node server.mjs` อยู่หรือไม่ ถ้าหายจะเรียก `auto-start.vbs` เพื่อสตาร์ทใหม่แบบซ่อนทันที (สคริปต์ตั้ง `KARAOKE_LIBRARY_ROOT` ให้ด้วยถ้าเจอ `G:\KaraokeData\Songs`) cloudflared ที่สตาร์ทโดยเซิร์ฟเวอร์จะถูกปิดตามเมื่อ node ตาย และถูกสร้างใหม่พร้อมลิงก์ Discord ใหม่หลังสตาร์ท
+
+การกดปิดหน้าต่าง/X หรือปิด task จากหน้า Task Scheduler จึงไม่ทำให้เซิร์ฟเวอร์หาย (watchdog จะเปิดใหม่) หมายเหตุ: ยังฆ่าจาก Task Manager ได้ถ้าผู้ใช้มีสิทธิ์ admin — วิธีนี้กันคนเผลอปิด ไม่ใช่การรักษาความปลอดภัย
+
+ถ้าต้องการหยุดจริงๆ ให้ฆ่า `wscript.exe` ที่รัน `karaoke-watchdog.vbs` ก่อน แล้วค่อยฆ่า `node.exe server.mjs` (หรือ `Stop-ScheduledTask -TaskName 'HomYai Karaoke Server'` แล้วฆ่า node) และใช้อีกคำสั่งเพื่อเลิกสตาร์ทอัตโนมัติ:
+
+```powershell
+Unregister-ScheduledTask -TaskName 'HomYai Karaoke Server' -Confirm:$false
+```
+
+Log อยู่ที่ `runtime/autostart.log` และ `runtime/watchdog.log` (ทั้งคู่ถูก `.gitignore` อยู่)
+
 ## เปิดออนไลน์ชั่วคราว (Cloudflare Quick Tunnel)
 
 ใช้สำหรับทดสอบกับเพื่อน/สมาชิกก่อนยังไม่มี domain หรือ tunnel ถาวร ไม่ต้องเปิดพอร์ต router

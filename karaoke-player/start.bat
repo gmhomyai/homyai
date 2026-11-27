@@ -8,6 +8,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-start "Karaoke Player Server" /min node server.mjs
+start "Karaoke Player Server" /min wscript.exe "%~dp0auto-start.vbs"
 timeout /t 1 /nobreak >nul
 start "Karaoke Player" http://localhost:8787/karaoke-player/
