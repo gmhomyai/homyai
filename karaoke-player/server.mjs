@@ -44,11 +44,11 @@ async function fetchYouTube(query) {
 }
 function json(res, code, data) { res.writeHead(code, {'Content-Type':'application/json; charset=utf-8'}); res.end(JSON.stringify(data)); }
 const types = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json'};
-const publicFiles = new Set(['index.html','player.html','remote.html','setup.html','app.js','player.js','remote.js','button-highlight.js','tempo.js','normalization.js','styles.css']);
-const publicRemoteGet = new Set(['/karaoke-player/remote.html','/karaoke-player/remote.js','/karaoke-player/styles.css','/karaoke-player/button-highlight.js','/api/remote/state','/api/remote/events','/api/remote/search']);
+const publicFiles = new Set(['index.html','player.html','remote.html','mobile.html','setup.html','app.js','player.js','remote.js','mobile.js','button-highlight.js','tempo.js','normalization.js','styles.css','mobile.css']);
+const publicRemoteGet = new Set(['/karaoke-player/remote.html','/karaoke-player/remote.js','/karaoke-player/mobile.html','/karaoke-player/mobile.js','/karaoke-player/mobile.css','/karaoke-player/styles.css','/karaoke-player/button-highlight.js','/api/remote/state','/api/remote/events','/api/remote/search','/api/remote/session']);
 const server = http.createServer(async(req,res)=>{
   let pathname;try{pathname=decodeURIComponent(new URL(req.url, `http://${req.headers.host}`).pathname);}catch{return json(res,400,{error:'Bad request'});}
-  const visitPages=new Set(['/account','/account/','/account/password','/account/password/','/karaoke-player','/karaoke-player/','/karaoke-player/index.html','/karaoke-player/player.html','/karaoke-player/remote.html','/karaoke-player/setup.html','/admin','/admin/']);
+  const visitPages=new Set(['/account','/account/','/account/password','/account/password/','/karaoke-player','/karaoke-player/','/karaoke-player/index.html','/karaoke-player/player.html','/karaoke-player/remote.html','/karaoke-player/mobile.html','/karaoke-player/setup.html','/admin','/admin/']);
   if(req.method==='GET'&&visitPages.has(pathname))recordVisit(req).catch(()=>{});
   try{if(await handleAccount(req,res,pathname))return;}catch{ return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'}); }
   let user;try{user=await authenticatedUser(req);}catch{return json(res,503,{error:'ระบบสมาชิกไม่พร้อมใช้งาน'});}
@@ -57,6 +57,7 @@ const server = http.createServer(async(req,res)=>{
   if(rejectUnsafeMutation(req,res))return;
   if(['/api/youtube-key','/api/restart','/api/convert/info','/api/convert/start','/api/convert/status','/api/convert/open'].includes(pathname)&&user.role!=='admin')return json(res,403,{error:'เฉพาะผู้ดูแลระบบ'});
   if(pathname==='/api/session'&&req.method==='GET')return json(res,200,{user:publicUser(user)});
+  if(pathname==='/api/remote/session'&&req.method==='GET')return json(res,200,{user:publicUser(user)});
   if(pathname==='/api/visits'&&req.method==='GET'){try{return json(res,200,await getVisitStats());}catch{return json(res,200,{today:0,total:0});}}
   if(pathname==='/api/points/use'&&req.method==='POST'){
    if(user.role==='guest')return json(res,403,{error:'ผู้เข้าชมไม่สามารถใช้แต้มได้'});
